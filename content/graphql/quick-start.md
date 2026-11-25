@@ -454,6 +454,8 @@ export class AppModule {}
 
 The `forRoot()` method takes an options object, which is passed through to the underlying driver instance. See the [Mercurius plugin options](https://github.com/mercurius-js/mercurius/blob/master/docs/api/options.md#plugin-options) for the available settings.
 
+> warning **Warning** Unlike Apollo Server, Mercurius doesn't enable CSRF prevention by default. The `FastifyAdapter` parses `application/x-www-form-urlencoded` bodies, and Mercurius executes the operation in any POST body it receives, so a plain HTML form on another site can send a mutation with the user's cookies. If you authenticate GraphQL requests with cookies, enable Nest's built-in [CSRF protection](/security/csrf), or set Mercurius' `csrfPrevention: true` option (Mercurius v16.4 or later), which only accepts POST requests sent as JSON or with a `Mercurius-Require-Preflight` header (see [CSRF prevention](https://github.com/mercurius-js/mercurius/blob/master/docs/security/csrf-prevention.md)).
+
 #### Multiple endpoints
 
 The `@nestjs/graphql` module can also serve multiple endpoints at once, and you decide which modules are included in which endpoint. By default, `GraphQLModule` searches for resolvers throughout the whole application. To limit this scan to a subset of modules, use the `include` property.
