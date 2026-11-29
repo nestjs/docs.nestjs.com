@@ -2,7 +2,7 @@
 
 An **HTTP cookie** is a small piece of data that the user's browser stores. Cookies were designed as a reliable mechanism for websites to remember stateful information. When the user visits the website again, the browser automatically sends the cookie with the request.
 
-Starting with NestJS v12.1, Nest supports cookies out of the box. The same API works on every HTTP adapter (Express, Fastify, or your own adapter extending `AbstractHttpAdapter`), and no extra package is needed:
+Starting with NestJS v12.1, Nest supports cookies out of the box. The same API works on every HTTP adapter (Express, Fastify, Node, or your own adapter extending `AbstractHttpAdapter`), and no extra package is needed:
 
 - the `@Cookies()` and `@SignedCookies()` parameter decorators read the cookies sent with the request
 - the HTTP adapter's `setCookie()` and `clearCookie()` methods write `Set-Cookie` response headers
@@ -89,7 +89,7 @@ export class PreferencesController {
 
 The controller never needs to know the type of the response object: `setCookie()` accepts whatever the underlying platform provides (an Express `Response`, a `FastifyReply`, and so on), which keeps the code platform-agnostic. Each call appends its own `Set-Cookie` header, so all the cookies set while handling a request are sent, on every platform. Because these methods only need the response object, you can also call them from a guard or an interceptor, using `context.switchToHttp().getResponse()`.
 
-> info **Hint** `setCookie()` and `clearCookie()` are optional members of the `HttpServer` interface. `AbstractHttpAdapter` implements them once, on top of its `appendHeader()` method, so every adapter that extends it (including `ExpressAdapter` and `FastifyAdapter`) supports them.
+> info **Hint** `setCookie()` and `clearCookie()` are optional members of the `HttpServer` interface. `AbstractHttpAdapter` implements them once, on top of its `appendHeader()` method, so every adapter that extends it (including `ExpressAdapter`, `FastifyAdapter` and `NodeAdapter`) supports them.
 
 The cookie value must be a string. It is always percent-encoded with `encodeURIComponent()` (and decoded again by `@Cookies()`), so any string is safe to store. Convert other types yourself, for example with `JSON.stringify()`.
 
@@ -110,7 +110,7 @@ The `options` argument (the `CookieSerializeOptions` interface, exported from `@
 
 Apart from `path`, no attribute has a default value, `httpOnly` included, which matches the behavior of Express and `@fastify/cookie`. For cookies that carry credentials or session identifiers, set `httpOnly`, `secure` and `sameSite` explicitly.
 
-> warning **Warning** `maxAge` is expressed in **seconds**, as in RFC 6265 and `@fastify/cookie`. Express' `res.cookie()` method takes `maxAge` in **milliseconds**, so a value carried over from it unchanged makes the cookie live 1000 times longer. For one day, pass `60 * 60 * 24`.
+> warning **Warning** `maxAge` is expressed in **seconds**, as in RFC 6265 and `@fastify/cookie`. Express' `res.cookie()` method, and `cookie()` on the `NodeResponse` of the Node adapter, take `maxAge` in **milliseconds**, so a value carried over from it unchanged makes the cookie live 1000 times longer. For one day, pass `60 * 60 * 24`.
 
 `clearCookie()` writes an empty cookie with `Max-Age=0` and an `Expires` date in the past. Browsers only remove a cookie when the `path` and `domain` match the ones it was set with, so pass the same values to both methods. Since `path` defaults to `/` in both of them, `clearCookie(res, 'theme')` clears a cookie set with `setCookie(res, 'theme', value)`. The `maxAge`, `expires` and `signed` options are ignored by `clearCookie()`.
 

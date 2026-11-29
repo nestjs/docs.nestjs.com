@@ -4,9 +4,9 @@ Compression can significantly reduce the size of the response body, which makes 
 
 For **high-traffic** websites in production, we strongly recommend offloading compression from the application server, typically to a reverse proxy (e.g., Nginx). In that case, don't use compression middleware.
 
-#### Use with Express (default)
+#### Use with Express (default) or the Node adapter
 
-Use the [compression](https://github.com/expressjs/compression) middleware package to enable response compression. It supports the gzip, deflate, and Brotli encodings, and picks one based on the request's `Accept-Encoding` header.
+With the `ExpressAdapter` or the `NodeAdapter`, use the [compression](https://github.com/expressjs/compression) middleware package to enable response compression. It supports the gzip, deflate, and Brotli encodings, and picks one based on the request's `Accept-Encoding` header.
 
 First, install the required packages:
 
