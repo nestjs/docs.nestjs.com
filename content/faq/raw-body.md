@@ -117,3 +117,39 @@ app.useBodyParser('application/json', { bodyLimit });
 ```
 
 The `useBodyParser()` method respects the `rawBody` option passed in the application options.
+
+#### Use with the Node adapter
+
+Enable the option the same way, with the `NodeAdapter` and the `NestNodeApplication` type:
+
+```typescript
+import { NestFactory } from '@nestjs/core';
+import { NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
+import { AppModule } from './app.module.js';
+
+// in the "bootstrap" function
+const app = await NestFactory.create<NestNodeApplication>(
+  AppModule,
+  new NodeAdapter(),
+  {
+    rawBody: true,
+  },
+);
+await app.listen(process.env.PORT ?? 3000);
+```
+
+The `req.rawBody` field is a `Buffer`, as with the other adapters, so the controller from the Express example works unchanged when its request is typed with `RawBodyRequest`.
+
+By default, only the `json` and `urlencoded` parsers are registered. To use a different one, call `useBodyParser()` with `'text'` or `'raw'`:
+
+```typescript
+app.useBodyParser('text');
+```
+
+The Node adapter parses a body of up to `100kb` by default. To raise the limit:
+
+```typescript
+app.useBodyParser('json', { limit: '10mb' });
+```
+
+The `useBodyParser()` method respects the `rawBody` option passed in the application options.
