@@ -546,15 +546,31 @@ export class KafkaMaxRetryExceptionFilter implements ExceptionFilter {
   ): Promise<void> {
     const topic = context.getTopic();
     const message = context.getMessage();
+    // getMessage() returns the message as Nest parsed it: a key, value or
+    // header that reads as JSON is an object there, and kafkajs sends only
+    // strings and Buffers, so turn those back into JSON
+    const toKafka = (value: unknown): string | Buffer | null =>
+      value == null
+        ? null
+        : typeof value === 'string' || Buffer.isBuffer(value)
+          ? value
+          : JSON.stringify(value);
+    const headers = Object.fromEntries(
+      Object.entries(message.headers ?? {}).map(([name, value]) => [
+        name,
+        // A header that is repeated is an array of its values
+        Array.isArray(value) ? value.map(toKafka) : toKafka(value),
+      ]),
+    );
 
     await this.producer.send({
       topic,
       messages: [
         {
-          key: message.key,
-          value: message.value,
+          key: toKafka(message.key),
+          value: toKafka(message.value),
           headers: {
-            ...message.headers,
+            ...headers,
             'retry-count': retryCount.toString(),
           },
         },
