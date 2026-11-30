@@ -10,7 +10,7 @@ Nest is built around a language feature called **decorators**. Decorators are we
 
 #### Param decorators
 
-Nest provides a set of **param decorators** that you can use in HTTP route handlers. The following table lists them along with the plain Express (or Fastify, or Node adapter) objects they represent:
+Nest provides a set of **param decorators** that you can use in HTTP route handlers. The following table lists them along with the plain Express (or Fastify) objects they represent:
 
 <table>
   <tbody>

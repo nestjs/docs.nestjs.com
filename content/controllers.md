@@ -230,7 +230,7 @@ The `'abcd/*'` route path matches `abcd/`, `abcd/123`, `abcd/abc`, and so on. In
 
 This approach works with Express, Fastify, and the Node adapter. Express v5, however, made its routing stricter: in plain Express, a wildcard must be named for the route to work (e.g., `abcd/{{ '{' }}*splat&#125;`, where `splat` is an arbitrary name for the wildcard parameter with no special meaning). Because Nest provides a compatibility layer for Express, you can still use an unnamed asterisk (`*`) as a wildcard.
 
-For asterisks in the **middle of a route**, Express requires named wildcards (e.g., `ab{{ '{' }}*splat&#125;cd`), while Fastify does not support them at all. The Node adapter follows the Express syntax and also accepts an unnamed asterisk there.
+For asterisks in the **middle of a route**, Express requires named wildcards (e.g., `ab{{ '{' }}*splat&#125;cd`), while Fastify does not support them at all. The Node adapter follows the Express syntax.
 
 #### Route conflicts and resolution order
 
