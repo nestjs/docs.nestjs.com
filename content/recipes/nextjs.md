@@ -123,7 +123,7 @@ const nextConfig: NextConfig = {
 };
 ```
 
-Nest also sees the Next.js server as the client, so `req.ip` is its address, and anything that limits requests per IP address, such as [`@nestjs/throttler`](/security/rate-limiting), treats all your visitors as one. Next.js doesn't add `X-Forwarded-For` itself, but it passes on the one set by a load balancer in front of it. If you have one, call `app.set('trust proxy', 1)` on the `NestExpressApplication`. Without one, leave it off, or a visitor can claim any address.
+Nest also sees the Next.js server as the client, so `req.ip` is its address, and anything that limits requests per IP address, such as [`@nestjs/throttler`](/security/rate-limiting), treats all your visitors as one. Next.js doesn't add `X-Forwarded-For` itself, but it passes on the one set by a load balancer in front of it. If you have one, trust the Next.js server: call `app.set('trust proxy', 1)` on the `NestExpressApplication`, or pass its address (`'loopback'` when it runs on the same host) as the `trustProxy` option of the `FastifyAdapter` or the `NodeAdapter` (see [Rate limiting](/security/rate-limiting#proxies)). Without one, leave it off, or a visitor can claim any address.
 
 #### Share schemas between the apps
 

@@ -35,7 +35,7 @@ Likewise, enabling the `saveUninitialized` option forces a session that is "unin
 
 The `session` middleware accepts several other options. Read more about them in the [express-session API documentation](https://github.com/expressjs/session#options).
 
-> info **Hint** The `cookie.secure: true` option is recommended. However, it requires an HTTPS-enabled website, because secure cookies are only sent over HTTPS. If `secure` is set and you access your site over HTTP, the cookie is not set. If your Node.js server runs behind a proxy and you use `secure: true`, you need to set `"trust proxy"` in Express.
+> info **Hint** The `cookie.secure: true` option is recommended. However, it requires an HTTPS-enabled website, because secure cookies are only sent over HTTPS. If `secure` is set and you access your site over HTTP, the cookie is not set. If your Node.js server runs behind a proxy and you use `secure: true`, you need to trust the proxy: set `"trust proxy"` in Express, or pass the `trustProxy` option to the `NodeAdapter` (see [Rate limiting](/security/rate-limiting#proxies)).
 
 With this in place, you can set and read session values from within route handlers, as follows:
 
