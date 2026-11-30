@@ -43,7 +43,7 @@ const httpAdapter = adapterHost.httpAdapter;
 
 The `httpAdapter` is the HTTP adapter instance that wraps the underlying framework. It is an instance of `ExpressAdapter`, `FastifyAdapter`, or `NodeAdapter` (all of them extend `AbstractHttpAdapter`).
 
-The adapter object exposes several methods for interacting with the HTTP server. To access the library instance (e.g., the Express instance) directly, call the `getInstance()` method:
+The adapter object exposes several methods for interacting with the HTTP server. To access the library instance (e.g., the Express instance, or the `NodeRouter` request listener on the Node adapter) directly, call the `getInstance()` method:
 
 ```typescript
 const instance = httpAdapter.getInstance();

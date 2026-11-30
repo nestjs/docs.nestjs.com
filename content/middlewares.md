@@ -124,7 +124,7 @@ export class AppModule {
 
 > info **Hint** The `configure()` method can be asynchronous. Declare it with `async` to `await` the completion of an asynchronous operation inside the method body.
 
-> warning **Warning** With the Express adapter, Nest registers the `json` and `urlencoded` body parsers (`express.json()` and `express.urlencoded()`) by default. To customize these parsers through the `MiddlewareConsumer`, disable the defaults by setting the `bodyParser` option to `false` when creating the application with `NestFactory.create()`.
+> warning **Warning** With the Express and Node adapters, Nest registers the `json` and `urlencoded` body parsers (`express.json()` and `express.urlencoded()` on Express, the adapter's built-in parsers on Node) by default. To customize these parsers through the `MiddlewareConsumer`, disable the defaults by setting the `bodyParser` option to `false` when creating the application with `NestFactory.create()`.
 
 #### Route wildcards
 

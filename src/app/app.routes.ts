@@ -109,6 +109,13 @@ export const routes: Routes = [
         data: { title: 'Official Support' },
       },
       {
+        path: 'tutorials',
+        loadChildren: () =>
+          import('./homepage/pages/tutorials/tutorials.routes').then(
+            (r) => r.TUTORIALS_ROUTES,
+          ),
+      },
+      {
         path: 'fundamentals',
         loadChildren: () =>
           import('./homepage/pages/fundamentals/fundamentals.routes').then(
@@ -193,6 +200,13 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./homepage/pages/recipes/recipes.routes').then(
             (r) => r.RECIPES_ROUTES,
+          ),
+      },
+      {
+        path: 'migrating',
+        loadChildren: () =>
+          import('./homepage/pages/migrating/migrating.routes').then(
+            (r) => r.MIGRATING_ROUTES,
           ),
       },
       {

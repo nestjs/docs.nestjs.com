@@ -554,15 +554,31 @@ export class KafkaMaxRetryExceptionFilter implements ExceptionFilter {
   ): Promise<void> {
     const topic = context.getTopic();
     const message = context.getMessage();
+    // getMessage() returns the message as Nest parsed it: a key, value or
+    // header that reads as JSON is an object there, and kafkajs sends only
+    // strings and Buffers, so turn those back into JSON
+    const toKafka = (value: unknown): string | Buffer | null =>
+      value == null
+        ? null
+        : typeof value === 'string' || Buffer.isBuffer(value)
+          ? value
+          : JSON.stringify(value);
+    const headers = Object.fromEntries(
+      Object.entries(message.headers ?? {}).map(([name, value]) => [
+        name,
+        // A header that is repeated is an array of its values
+        Array.isArray(value) ? value.map(toKafka) : toKafka(value),
+      ]),
+    );
 
     await this.producer.send({
       topic,
       messages: [
         {
-          key: message.key,
-          value: message.value,
+          key: toKafka(message.key),
+          value: toKafka(message.value),
           headers: {
-            ...message.headers,
+            ...headers,
             'retry-count': retryCount.toString(),
           },
         },
@@ -848,3 +864,9 @@ Services on `kafkajs` and on `@platformatic/kafka` can share topics and consumer
 - **Logging**: `logCreator` and `logLevel` are options of `kafkajs` only. Nest logs the failures of the consumer itself.
 
 `@platformatic/kafka`'s [migration guide](https://github.com/platformatic/kafka/blob/main/migration/README.md) covers the remaining differences of the client itself.
+
+#### Observability
+
+A message that fails three services downstream is hard to follow from logs. With [NestJS Observe](https://www.observe.nestjs.com/?ref=docs-kafka 'NestJS Observe'), our official observability platform, installed in each service, `@MessagePattern()` and `@EventPattern()` handlers are instrumented automatically, and from `@nestjs/microservices` 12.3.3 the trace id travels on each record as a header whenever the producer's `ClientKafka` is registered as a provider (for example, with `ClientsModule`). The producer's request and the consumer's handler land in one waterfall, with the queries and calls each side made, and no tracing code in either. See [Distributed tracing](/observability/distributed-tracing#tcp-redis-nats-and-other-microservice-transports).
+
+<figure><img src="https://www.observe.nestjs.com/docs/telemetry/service-flow.webp" alt="Trace correlation across services" /></figure>

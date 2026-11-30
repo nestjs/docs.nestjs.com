@@ -1,22 +1,22 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { BasePageComponent } from '../../page/page.component';
 import { HeaderAnchorDirective } from '../../../../shared/directives/header-anchor.directive';
+import { RouterLink } from '@angular/router';
 import { CopyButtonComponent } from '../../../../shared/components/copy-button/copy-button.component';
 import { TabsComponent } from '../../../../shared/components/tabs/tabs.component';
 import { ExtensionPipe } from '../../../../shared/pipes/extension.pipe';
 
 @Component({
-    selector: 'app-fastify-migration',
-    templateUrl: './fastify-migration.component.html',
+    selector: 'app-project-management-api',
+    templateUrl: './project-management-api.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     standalone: true,
     imports: [
-        RouterLink,
         HeaderAnchorDirective,
+        RouterLink,
         CopyButtonComponent,
         TabsComponent,
         ExtensionPipe,
     ],
 })
-export class FastifyMigrationComponent extends BasePageComponent {}
+export class ProjectManagementApiComponent extends BasePageComponent {}

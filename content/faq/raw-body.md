@@ -117,3 +117,7 @@ app.useBodyParser('application/json', { bodyLimit });
 ```
 
 The `useBodyParser()` method respects the `rawBody` option passed in the application options.
+
+#### Use with the Node adapter
+
+The `NodeAdapter` works as described for Express: pass `rawBody: true` with the `NestNodeApplication` type, type the request as `RawBodyRequest<NodeRequest>` (`NodeRequest` is exported from `@nestjs/platform-node`), and call `useBodyParser()` with the same arguments.
