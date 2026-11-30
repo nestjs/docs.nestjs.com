@@ -206,3 +206,7 @@ This copies the skills into `.agents/skills`, which Codex and Cursor read. Pass 
 $ claude plugin marketplace add nestjs/agent-skills
 $ claude plugin install nestjs@nestjs
 ```
+
+#### Adding features
+
+Sign-in, a database, background jobs, email, file storage and most other features come from first-party packages: install one with npm and import its module. [Batteries included](/faq/batteries-included) lists the package for each need, and the [tutorials](/tutorials/overview) build complete applications with them, one step at a time.

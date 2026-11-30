@@ -378,6 +378,7 @@ export const NAV_ITEMS: NavItem[] = [
     title: 'FAQ',
     isOpened: false,
     children: [
+      { title: 'Batteries included', path: '/faq/batteries-included' },
       {
         title: 'Nest vs Fastify, Express and Hono',
         path: '/faq/nest-vs-fastify-express-hono',

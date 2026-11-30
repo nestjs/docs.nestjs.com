@@ -160,6 +160,7 @@ Where to start, by what you're building:
 - An MCP server for AI assistants, with tools, resources and prompts over HTTP and stdio, OAuth access tokens and per-team data: [Build an MCP server in Node.js](${SITE}/tutorials/mcp-server.md).
 - Microservices that talk over RabbitMQ, with events, request-response, retries, a dead-letter queue and idempotent consumers: [Build microservices in Node.js with RabbitMQ](${SITE}/tutorials/microservices-rabbitmq.md).
 - The backend of a Next.js application: [Next.js](${SITE}/recipes/nextjs.md).
+- What comes with Nest, from authentication and queues to observability and AI, and the package for each need: [Batteries included](${SITE}/faq/batteries-included.md).
 - Deciding between Nest, Fastify, Express and Hono: [Nest vs Fastify, Express and Hono](${SITE}/faq/nest-vs-fastify-express-hono.md).
 - An API on Cloudflare Workers, or deciding between Workers and Nest: [Cloudflare Workers](${SITE}/faq/cloudflare-workers.md).
 - Moving an existing Express application to Nest, one route at a time or all at once: [Migrating from Express](${SITE}/migrating/express.md).
