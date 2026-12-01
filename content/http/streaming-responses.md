@@ -62,7 +62,7 @@ Each chunk is sent according to its type:
 | ------------------------------------------- | -------------------------------------------- | --------------------------- |
 | String                                      | UTF-8 text                                   | `text/plain; charset=utf-8` |
 | `Uint8Array`, `Buffer`, other binary data   | The bytes as they are                        | `application/octet-stream`  |
-| Anything else                               | A line of JSON ([NDJSON](https://ndjson.org)) | `application/x-ndjson`      |
+| Anything else                               | A line of JSON ([NDJSON](https://github.com/ndjson/ndjson-spec)) | `application/x-ndjson`      |
 
 The first chunk decides the default `Content-Type`. Set your own with `@Header()`, which takes precedence:
 
