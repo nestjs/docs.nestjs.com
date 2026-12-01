@@ -647,7 +647,7 @@ export const VIDEO_PART_SIZE = 16 * 1024 * 1024; // 16 MiB
 export const MAX_VIDEO_PARTS = 128;
 ```
 
-The upload goes through five endpoints. The app starts an upload, asks for a signed URL for each part and sends the part there, then completes the upload with the `ETag` each part was answered with. In between, it can list the parts that arrived, or abort:
+The upload goes through five endpoints. The app starts an upload, asks for a signed URL for each part and sends the part there, then completes the upload with the `ETag` each part was answered with. An app that resumes lists the parts that arrived and sends only the others; one that gives up aborts:
 
 ```typescript
 @@filename(products/videos.service)
@@ -733,13 +733,7 @@ function toHttpError(error: unknown): never {
 }
 ```
 
-- **`createMultipartUpload(key, options)`** starts the upload and returns its `uploadId`. It takes the options `put()` does, such as `contentType`, `cacheControl` and `metadata`, and they apply to the file once the upload completes. Until then, there is no file at `key`.
-- **`signedUploadPart(key, uploadId, partNumber, options)`** signs a URL the app sends one part to with `PUT`, like `signedUpload()`. With `contentLength`, the part must be exactly that many bytes; without it, the part's size isn't limited. Here, every part is at most `VIDEO_PART_SIZE`, and there are at most `MAX_VIDEO_PARTS`, so no video can grow beyond 2 GiB. Signing makes no request, so the app asks for each URL as it needs it, and again for a part whose URL has expired.
-- **`listUploadedParts(key, uploadId)`** returns the parts that arrived, with their `partNumber`, `etag` and `size`, in order. An app that resumes skips those.
-- **`completeMultipartUpload(key, uploadId, parts)`** joins the parts into one file, in any order they are listed, and resolves to the file's `key`, `size`, `contentType` and `etag`, as `put()` does. S3 checks every part against its `ETag`.
-- **`abortMultipartUpload(key, uploadId)`** discards the upload and its parts. An upload that is already gone is not an error.
-
-What the client gets wrong comes back as a `StorageMultipartUploadError` with a `status`: `404` for an upload that no longer exists (completed, aborted or expired), `400` for a part that is missing, listed with the wrong `ETag`, or smaller than 5 MiB without being the last. `toHttpError()` turns it into the matching `HttpException`; anything else is the store's or the configuration's problem, and stays a `500`. S3 also checks that the `uploadId` belongs to the key, so an id from another upload is a `404` too.
+What the client gets wrong comes back as a `StorageMultipartUploadError` with a `status`: `404` for an upload that no longer exists (completed, aborted or expired), `400` for a part that is missing, listed with the wrong `ETag`, or too small. `toHttpError()` turns it into the matching `HttpException`; anything else is the store's or the configuration's problem, and stays a `500`.
 
 Once S3 has joined the parts, `completeMultipartUpload()` reads the file's size and type with one more request. If that request fails, the call rejects with a plain `StorageError` whose `cause` is the failure: the file is written, so don't complete the upload again.
 
@@ -790,64 +784,7 @@ export class VideosController {
 
 `completeMultipartUpload()` checks the `parts` it is given and throws a `TypeError` for a list that is empty, names a part twice, or lacks an `ETag`. Since the list comes from the client, validate the body before it gets there, for instance with a DTO and the [`ValidationPipe`](/application/validation).
 
-On the app's side, an upload is a loop over the parts. The app keeps `key`, `uploadId` and `partSize` until the upload completes, so that it can resume after a restart:
-
-```typescript
-@@filename(upload-video)
-interface VideoUpload {
-  key: string;
-  uploadId: string;
-  partSize: number;
-}
-
-interface UploadedPart {
-  partNumber: number;
-  etag: string;
-}
-
-/** Sends a video in parts. Pass the upload an earlier attempt saved, to send only what's missing. */
-export async function uploadVideo(api: string, productId: string, video: Blob, saved?: VideoUpload) {
-  const base = `${api}/products/${productId}/video`;
-  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const res = await fetch(base + path, {
-      method,
-      headers: { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!res.ok) {
-      throw new Error(`${method} ${path} failed with ${res.status}`);
-    }
-    return res.json() as Promise<T>;
-  };
-
-  const upload = saved ?? (await call<VideoUpload>('POST', '/uploads', { contentType: video.type }));
-  // ... save `upload` with the video, to resume after a restart
-  const { key, uploadId, partSize } = upload;
-  const query = new URLSearchParams({ key, uploadId });
-  const parts = saved ? await call<UploadedPart[]>('GET', `/uploads/parts?${query}`) : [];
-
-  for (let partNumber = 1; (partNumber - 1) * partSize < video.size; partNumber++) {
-    if (parts.some((part) => part.partNumber === partNumber)) {
-      continue;
-    }
-    const body = video.slice((partNumber - 1) * partSize, partNumber * partSize);
-    const part = { key, uploadId, partNumber, size: body.size };
-    const { url } = await call<{ url: string }>('POST', '/uploads/parts', part);
-    // The URL is signed for this part's length, which fetch sends as Content-Length
-    const res = await fetch(url, { method: 'PUT', body });
-    if (!res.ok) {
-      throw new Error(`Part ${partNumber} failed with ${res.status}`);
-    }
-    parts.push({ partNumber, etag: res.headers.get('etag')! });
-  }
-
-  return call<{ id: string; videoKey: string; size: number }>('PUT', '', { key, uploadId, parts });
-}
-```
-
-The parts go one after the other here; an app on a good connection can send a few at once, as long as it collects every `ETag`. A part that fails can be sent again with a newly signed URL, and the app can resume an upload as long as it hasn't been completed or aborted.
-
-An upload that nobody completes or aborts keeps its parts in the bucket, and S3 bills for them, though they never show up in `list()`. The lifecycle rule in the [production checklist](/application/file-storage#production-checklist) aborts them after a day. In a browser, the page can read each part's `ETag` only if the bucket's CORS rules expose it.
+An upload that nobody completes or aborts keeps its parts in the bucket, and S3 bills for them, though they never show up in `list()`. The lifecycle rule in the [production checklist](/application/file-storage#production-checklist) aborts them after a day.
 
 > info **Hint** Uppy's `@uppy/aws-s3` plugin, from version 6, sends every multipart request to S3 itself, with URLs the server presigns for each of them. These endpoints run the upload on the server instead, and presign only the parts, so they don't plug into it.
 
@@ -1043,8 +980,6 @@ Every disk has the same methods, key rules and errors. Every method that does I/
 | `completeMultipartUpload(key, uploadId, parts, options)` | Joins the parts, given as `partNumber` and `etag` in any order, into the file at `key`. Resolves like `put()`. |
 | `abortMultipartUpload(key, uploadId, options)` | Discards the upload and its parts. An upload that is already gone is not an error. |
 
-Every part but the last must be at least 5 MiB, and on Cloudflare R2, every part but the last must be the same size.
-
 ##### HTTP helpers
 
 | Helper | Options | Description |
@@ -1067,5 +1002,5 @@ Every error extends `StorageError`. Outside the HTTP helpers, they aren't `HttpE
 | `StorageRangeNotSatisfiableError` | 416 | A range that starts past the end of the file. Has `size`. |
 | `StorageKeyConflictError` | 409 | A local disk can't hold both `a` and `a/b`. |
 | `StorageSignedUrlError` | 403 | A signed URL failed verification. `reason` is `missing`, `invalid`, `expired` or `method`. |
-| `StorageMultipartUploadError` | 404 or 400 | `S3Disk` refused what the client sent for a multipart upload: 404 for an upload that no longer exists (`NoSuchUpload`), 400 for parts that don't match the uploaded ones (`InvalidPart`, `InvalidPartOrder`, `EntityTooSmall`). Has `code` and `uploadId`. |
+| `StorageMultipartUploadError` | 404 or 400 | `S3Disk` refused what the client sent for a multipart upload: 404 for an upload that no longer exists (`NoSuchUpload`), 400 for parts that don't match the uploaded ones (`InvalidPart`, `EntityTooSmall`). Has `code` and `uploadId`. |
 | `StorageServiceError` | none | The object store refused or failed. Has `code` (such as `AccessDenied` or `SlowDown`), `upstreamStatus`, `requestId` and `operation`. |
