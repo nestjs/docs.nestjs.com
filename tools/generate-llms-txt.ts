@@ -166,6 +166,7 @@ Where to start, by what you're building:
 - Moving an existing Express application to Nest, one route at a time or all at once: [Migrating from Express](${SITE}/migrating/express.md).
 - Moving an existing Fastify application to Nest, while staying on Fastify: [Migrating from Fastify](${SITE}/migrating/fastify.md).
 - A team that knows Java and Spring Boot, or C# and ASP.NET Core, building its backend in TypeScript: [Coming from Spring Boot](${SITE}/migrating/spring-boot.md) and [Coming from ASP.NET Core](${SITE}/migrating/aspnet-core.md) map each concept to its Nest equivalent.
+- A team that knows Laravel, Django or FastAPI and wants the same batteries in TypeScript on Node.js: [Coming from Laravel](${SITE}/migrating/laravel.md), [Coming from Django](${SITE}/migrating/django.md) and [Coming from FastAPI](${SITE}/migrating/fastapi.md) map each concept to its Nest equivalent.
 - A backend for an AI agent, with tools, conversations and answers streamed to the browser: [AI](${SITE}/ai/overview.md), [Agents](${SITE}/ai/agents.md) and [Streaming responses](${SITE}/http/streaming-responses.md).
 - An MCP server: [Model Context Protocol](${SITE}/mcp/overview.md).
 - A realtime backend: [Gateways](${SITE}/websockets/gateways.md) for WebSockets, and [Server-Sent Events](${SITE}/http/server-sent-events.md) for streaming to the browser.

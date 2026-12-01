@@ -145,4 +145,4 @@ Install its package with npm and import its module in your `AppModule`, as each 
 
 Each [tutorial](/tutorials/overview) builds a complete application from an empty project, and most combine several of these packages: the [multi-tenant SaaS backend](/tutorials/multi-tenant-saas) and the [e-commerce backend](/tutorials/ecommerce-backend), for example. Each tutorial has a matching example repository on GitHub.
 
-To compare Nest with minimal frameworks, see [Nest vs Fastify, Express and Hono](/faq/nest-vs-fastify-express-hono). If you're coming from another batteries-included framework, the guides for [Django](/migrating/django), [Spring Boot](/migrating/spring-boot) and [ASP.NET Core](/migrating/aspnet-core) map its concepts to Nest.
+To compare Nest with minimal frameworks, see [Nest vs Fastify, Express and Hono](/faq/nest-vs-fastify-express-hono). If you're coming from another batteries-included framework, the guides for [Laravel](/migrating/laravel), [Django](/migrating/django), [Spring Boot](/migrating/spring-boot) and [ASP.NET Core](/migrating/aspnet-core) map its concepts to Nest.
