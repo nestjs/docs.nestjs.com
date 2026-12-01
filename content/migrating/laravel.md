@@ -749,7 +749,7 @@ The mappings above hold for structure. These are the differences that change how
 
 **Everything is wired explicitly.** Laravel discovers policies, listeners and package service providers. In Nest, nothing is configured because a package is installed: what an application does at startup can be read from its modules.
 
-**Batteries are separate packages.** Each first-party package is installed separately, so a project carries only what it uses. Several newer ones are still 0.x; [Batteries included](/faq/batteries-included#how-mature-each-package-is) says which.
+**Batteries are separate packages.** Each first-party package is installed separately, so a project carries only what it uses. [Batteries included](/faq/batteries-included) lists them all.
 
 **Pick the ORM your team knows.** Eloquent is part of Laravel, and every Laravel package assumes it. Nest's packages that keep state, such as the session store and the lock store, work through a small store interface, so they run on Drizzle, TypeORM, or whichever you picked.
 
