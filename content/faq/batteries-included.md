@@ -115,10 +115,6 @@ The batteries plug into the services and libraries your team already runs:
 - **Any model provider.** `@nestjs/ai` builds on the AI SDK, so it works with the provider package of the models you use, such as `@ai-sdk/anthropic` or `@ai-sdk/openai`.
 - **Your frontend.** Nest builds the backend for web and mobile apps alike. It renders server-side pages with [Model-View-Controller](/http/mvc), and a separate frontend such as [Next.js](/recipes/nextjs) can share types with the API.
 
-#### How mature each package is
-
-Packages such as `@nestjs/config`, `@nestjs/typeorm` and `@nestjs/swagger` have been used in production for years. Several others were added in the second half of 2026, among them `@nestjs/authentication`, `@nestjs/authorization`, `@nestjs/drizzle`, `@nestjs/mail`, `@nestjs/storage`, the reliability packages and `@nestjs/ai`, and they're still versioned 0.x. npm saves them with a caret range, and on a 0.x version a caret range never moves to the next minor version by itself (on 0.0.x, not even to the next patch), so every upgrade of these packages is one you choose. Each chapter documents the current API, and the [tutorials](/tutorials/overview) build complete applications with them.
-
 #### Common questions
 
 ##### What does batteries-included mean?
