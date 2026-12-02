@@ -30,6 +30,16 @@ export class AppModule {}
 
 This setup initializes in-memory caching with the default settings, so you can start caching data immediately.
 
+The default in-memory store keeps at most 5000 entries: when it's full, adding a new entry removes the oldest one. To change the limit, pass the `max` option (`0` means no limit):
+
+```typescript
+CacheModule.register({
+  max: 10000,
+});
+```
+
+The `max` option applies only to the default in-memory store. If you pass your own stores (see [Using alternative Cache stores](/data/caching#using-alternative-cache-stores)), set a size limit on them instead, for example with the `lruSize` option of `KeyvCacheableMemory`.
+
 #### Interacting with the Cache store
 
 To interact with the cache manager instance, inject it into your class using the `CACHE_MANAGER` token, as follows:
@@ -120,6 +130,8 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 export class AppModule {}
 ```
 
+> warning **Warning** The `CacheInterceptor` stores one cache entry for each distinct request URL, query string included, so any client can add entries by changing the query string (for example, `/items?page=1`, `/items?page=2`, and so on). Make sure the store has a size limit: the default in-memory store has one (see the `max` option above), but a store you pass in `stores` may not.
+
 #### Time-to-live (TTL)
 
 By default, `ttl` isn't set, so cache entries never expire (the same as setting it to `0`). To specify a custom [TTL](https://en.wikipedia.org/wiki/Time_to_live), pass the `ttl` option to the `register()` method:
@@ -129,6 +141,8 @@ CacheModule.register({
   ttl: 5000, // milliseconds
 });
 ```
+
+An expired entry is no longer returned, but the default in-memory store removes it from memory only when its key is read again, or when the size limit removes it. So a `ttl` doesn't limit how much memory the cache uses: the `max` option does.
 
 #### Use module globally
 
@@ -210,7 +224,9 @@ handleEvent(client, data) {
 
 #### Adjust tracking
 
-By default, Nest uses the request URL (in HTTP apps) or the cache key set through the `@CacheKey()` decorator (in WebSocket and microservice apps) to associate cache records with your endpoints. Sometimes you might want to track records based on other factors, for example, HTTP headers (e.g., `Authorization` to correctly identify `profile` endpoints).
+By default, Nest uses the request URL (in HTTP apps) or the cache key set through the `@CacheKey()` decorator (in WebSocket and microservice apps) to associate cache records with your endpoints. In HTTP apps, the key contains only the path and query string: the `Host` header, the `Authorization` header, cookies, and other headers aren't part of it. If a response depends on any of them, every client gets the response that was cached first. For example, an application that serves several domains returns the response cached for one domain to all of them, and a response that builds links from the `Host` header is served with those links to everyone.
+
+In these cases, track records based on those factors as well, for example, the `Host` header, or the `Authorization` header to correctly identify `profile` endpoints.
 
 To do that, create a subclass of `CacheInterceptor` and override the `trackBy()` method:
 
