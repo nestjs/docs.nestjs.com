@@ -55,7 +55,7 @@ The fix is not to load less, but to load **together**: instead of asking "give m
 
 A loader must be created **per request**, never shared across them — otherwise one user would see another user's cached data.
 
-`@nestjs/graphql` wires all of this for you. You write the batch function as an ordinary resolver method, and the loader is created, scoped to the current request, and thrown away with it.
+`@nestjs/graphql` wires all of this for you. You write the batch function as an ordinary resolver method, and the loader is created, scoped to the current execution (a request, or a single event of a subscription), and thrown away with it.
 
 #### Installation
 
@@ -334,9 +334,74 @@ export class AuthorsResolver {
 
 As with `@ResolveField()`, the first argument names the schema field when it differs from the method name.
 
+#### Sharing a loader between fields
+
+A batch field owns its loader. Two fields that load the same entity, such as `Post.author` and `Comment.author`, each batch and cache on their own, so an author that appears in both is loaded twice. To give them one batch and one cache, move the loading into a `BatchLoader` provider:
+
+```typescript
+@@filename(authors/author.loader)
+@Injectable()
+export class AuthorLoader implements BatchLoader<number, Author> {
+  constructor(private authorsService: AuthorsService) {}
+
+  async batch(ids: number[]) {
+    const authors = await this.authorsService.findByIds(ids);
+    return new Map(authors.map((author) => [author.id, author]));
+  }
+}
+```
+
+Register it as a provider like any other, then inject its loader into a field resolver with the `@Loader()` decorator:
+
+```typescript
+@@filename(posts/posts.resolver)
+@Resolver(() => Post)
+export class PostsResolver {
+  @ResolveField(() => Author)
+  author(
+    @Parent() post: Post,
+    @Loader(AuthorLoader) authors: DataLoader<number, Author>,
+  ) {
+    return authors.load(post.authorId);
+  }
+}
+```
+
+Every field that injects `AuthorLoader`, in any resolver, shares one batch and one cache per execution. If `Comment.author` asks for an author that `Post.author` has already loaded, it gets it from the cache.
+
+The `batch` method follows the same contract as a batch method: a `Map` keyed by the keys, or an array holding one entry per key, in the very same order. Its second argument is the GraphQL context. The provider is a singleton, so read anything that belongs to the request, such as the current user, from that context instead of making the provider request-scoped. To configure the underlying loader, declare a `dataLoader` property holding the [options](#configuring-the-loader) listed above.
+
+> info **Hint** `@Loader()` and `BatchLoader` are exported from the `@nestjs/graphql` package, and `DataLoader` is the type exported by the `dataloader` package.
+
+Use `@BatchResolveField()` when the loading belongs to one field, and a `BatchLoader` when the same entity is loaded from several fields.
+
+#### Federation
+
+In a [federated](/graphql/federation) subgraph, the router asks for many entities at once through the `_entities` field, and a `@ResolveReference()` method is called once per entity: the n+1 problem again. `@BatchResolveReference()` hands your method every representation of the type at once, with the same contract as `@BatchResolveField()`:
+
+```typescript
+@@filename(users/users.resolver)
+@Resolver(() => User)
+export class UsersResolver {
+  @BatchResolveReference({ keyBy: (reference: { id: number }) => reference.id })
+  async resolveReferences(
+    @Parent() references: { __typename: string; id: number }[],
+  ): Promise<Map<number, User>> {
+    const users = await this.usersService.findByIds(
+      references.map((reference) => reference.id),
+    );
+    return new Map(users.map((user) => [user.id, user]));
+  }
+}
+```
+
+A representation that has no entry in the returned `Map` resolves to `null`. `@BatchResolveReference()` works with both the Apollo and Mercurius federation drivers.
+
 #### Things to keep in mind
 
-- **Batches follow the event loop.** Only the parents GraphQL resolves in the same tick end up together — which, in practice, is every element of a list. Parents that arrive later form a new batch.
-- **`@Info()` describes the batch, not one parent.** The `GraphQLResolveInfo` object belongs to the field invocation that opened the batch. Its selection set is shared by the whole batch, but per-parent details such as `path` are not.
+- **Batches follow the event loop.** Only the parents GraphQL resolves in the same tick end up together — which, in practice, is every element of a list. Parents that arrive later form a new batch: for example, federated entities whose interface `resolveType` waits on I/O before naming the concrete type.
+- **`@Info()` belongs to the first parent of the batch.** Parents requested with the same arguments share a batch, and its cache, whatever their alias or selection set. The `GraphQLResolveInfo` object is the one of the first parent in the batch, so per-parent details such as `path` describe that parent only, and the selection set should not be used to decide what to load.
+- **Each subscription event starts afresh.** Loaders and their cache last for one execution: a request, or a single event of a subscription. An event never receives values cached by an earlier one, so there is no need to turn caching off for subscriptions.
+- **No request scope needed.** The loaders are already scoped to the execution, so neither batch resolvers nor `BatchLoader` providers have to be request-scoped. Batch fields on a request-scoped resolver still work: they run on the instance that belongs to the request.
 - **`@Context()` is exact.** The context object is the same for every parent of a request.
 - **Not every field is worth batching.** A field computed from data already present on the parent does not touch a data source at all, and a plain `@ResolveField()` stays the simpler choice.
