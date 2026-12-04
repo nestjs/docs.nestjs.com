@@ -4159,13 +4159,13 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `accessToken`, with refresh tokens on | `refreshTokens` |
 | `accessToken`, with `refreshToken` set to `false` | none |
 | `mfa` | `mfa` |
-| `magicLink` | `sessions`, `magicLinks` |
+| `magicLink` | `magicLinks` |
 | `magicLink` with `code` | also `magicLinkCodes` |
 | `oidc` | `sessions`, `oidcStates` |
 | `passwordReset` | `sessions`, `emailTokens` |
 | `emailVerification` | `emailTokens` |
 
-Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
+A magic link that signs a browser in needs the `sessions` store too, which the session provider's row already asks for; an application that only [exchanges codes for tokens](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) registers none. Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
 
 **The methods that must be atomic.** Whatever decides that something works only once is one conditional statement, never a read followed by a write. The other methods are plain reads, inserts and deletes. The refresh-token revocations, and the sweep of expired families in `saveRefreshToken()`, lock their rows in id order first: two statements that lock the same rows in different orders deadlock. None takes your transaction: authentication state is written on its own, never as part of a business transaction.
 
