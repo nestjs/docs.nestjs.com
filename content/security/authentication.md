@@ -1856,7 +1856,7 @@ async code(@Body() body: SignInCodeDto) {
 - **A code takes five guesses**, right or wrong, counted before each one is checked, so a burst of parallel guesses gets five checks and no more. After that the code is refused as `locked`, while the link in the same email still works. Spaces and hyphens in what the customer types are ignored, and something that couldn't be a code isn't counted.
 - **An address has at most three codes waiting.** Each new code is five more guesses, so past three, `create()` sends the link alone until a code expires or signs in. A code that used up its guesses keeps its place until it expires. With the defaults, that is 15 guesses at a six-digit code per 15 minutes for one address. `code` also takes an object, `{{ '{' }} length, maxAttempts, maxPerEmail {{ '}' }}`, to change the three numbers.
 - **A code works only in the browser that asked for it**, like its link: `consumeCode()` reads the same transaction cookie, and without it throws the `MagicLinkError` that the module answers with `not_this_browser`. That stops a code someone read over the customer's shoulder or talked them into reading out. It doesn't stop guessing: anyone can ask for a code for someone else's address and guess from their own browser, which is what the two limits above are for.
-- **Throttle the request route**, as [Rate-limit sign-in](/security/authentication#rate-limit-sign-in) does. Anyone can also keep an address at three waiting codes, and its email then carries the link alone.
+- **The throttler adds limits of its own.** With [Rate-limit sign-in](/security/authentication#rate-limit-sign-in) in place, the request route takes 3 requests per 15 minutes for one address from one IP address, and the routes that check a code fall under the `account` limit, like every route whose body names an `email`: 5 requests per 15 minutes. Those slow one client down. The package's two limits hold whatever the IP address. From many IP addresses, someone can still keep a customer's address at three waiting codes, and the customer's email then carries the link alone.
 
 The mobile app has no cookie session to put the customer in. It exchanges the code for tokens instead, and sends the second factor in the same request:
 
@@ -1884,6 +1884,13 @@ export type CodeTokenRequestDto = z.infer<typeof codeTokenRequestSchema>;
 
 ```typescript
 @@filename(src/auth/tokens.controller)
+import { MagicLinkService, TokenService } from '@nestjs/authentication';
+// ...
+constructor(
+  // ...
+  private readonly magicLinkService: MagicLinkService,
+) {}
+
 // The mobile app: the code from the email, and the customer's second factor if they have one.
 @Post('code')
 @HttpCode(200)
@@ -4142,6 +4149,8 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 
 **Registration.** A store is an ordinary singleton provider that registers itself in its constructor with `registerSource()` on the injectable `AuthenticationStorage`, by contract name: `sessions`, `refreshTokens`, `mfa`, `magicLinks`, `oidcStates` and `emailTokens`. Method names never repeat across the contracts, so one class can implement all six, or several classes can split them. The registry checks each store's shape at once, refuses a second store for a name unless it passes `replace: true`, and locks when `AuthenticationModule` initializes, logging where each kind of state lives. A contract with no store uses its in-memory default, which loses everything on restart and isn't shared between instances.
 
+**Opt-in contracts.** A feature that is off unless you configure it brings a contract of its own, described in its section. The registry, the production guard and the rules below apply to it like the six, and the contract suite checks it only when its name is in `contracts`.
+
 **Production guard.** With `NODE_ENV=production`, startup fails while a contract that a configured feature uses has no store, naming each missing interface:
 
 | Configured | Contracts |
@@ -4292,7 +4301,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `AuthenticationError` | 401 | its `code`, if any | its `code`; else `Unauthorized` with a message, none without | Bad credentials, or `requireUser()` without a user (no message, no code) |
 | `JwtError` | 401 | none | `Unauthorized` | A token is malformed, badly signed, expired, or for another issuer or audience |
 | `RefreshTokenError` | 401 | none | `Unauthorized` | A refresh token is invalid, expired or reused; `reason` says which |
-| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened in another browser than the one that requested it, or after that browser requested five newer ones |
+| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened, or its code entered, in another browser than the one that requested it, or after that browser requested five newer ones |
 | `MfaAlreadyEnrolledError` | 409 | none | `Conflict` | `enroll()` without `replace: true` for a user with a confirmed authenticator |
 
 When no provider recognises any credentials, the guard answers 401 with `missing_credentials`, and no `error`:
