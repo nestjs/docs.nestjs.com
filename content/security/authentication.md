@@ -26,6 +26,7 @@ These are the endpoints you'll build, and the section that adds each one:
 | `POST /auth/token`, `POST /auth/token/refresh` | [Issue tokens to the mobile app](/security/authentication#issue-tokens-to-the-mobile-app) |
 | `POST /auth/mfa/enroll`, `POST /auth/mfa/replace`, `POST /auth/mfa/confirm`, `POST /auth/mfa/verify`, `PATCH /me/email` | [Add two-factor authentication](/security/authentication#add-two-factor-authentication) |
 | `GET /auth/oidc/google/login`, `GET /auth/oidc/google/callback` | [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google) |
+| `POST /auth/passkeys/registration/options`, `POST /auth/passkeys/registration`, `POST /auth/passkeys/authentication/options`, `POST /auth/passkeys/authentication`, `GET /auth/passkeys`, `DELETE /auth/passkeys/:id` | [Add passkey sign-in](/security/authentication#add-passkey-sign-in) |
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
@@ -1630,6 +1631,298 @@ Identities are linked by (provider, subject), and the provider is the name, so e
 
 - **Their provider vouches for whatever address it likes.** It can mark any address as verified, including the address of another customer's user. The resolver above links accounts by verified email. With providers your customers control, link by email only to that customer's own accounts, or not at all.
 - **The issuer is user input.** The package fetches the discovery document, the keys and the tokens from the URLs the configuration names, and nothing keeps those requests off your own network. Check an issuer a customer enters against the providers you support before you store it.
+
+#### Add passkey sign-in
+
+A passkey signs a customer in with their device's fingerprint, face or PIN, with no password to remember or to phish: the browser only uses a passkey on the site it was made for. The package implements WebAuthn on Node.js built-ins. `PasskeyService` makes the options the browser needs and checks what the browser returns; your routes pass the two along.
+
+Enable passkeys with the site they belong to:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    passkey: {
+      // The site's domain: passkeys work on it and on its subdomains.
+      rpId: 'example.com',
+      // The name the device shows when it asks for the fingerprint.
+      rpName: 'Cat Store',
+      // The pages that may register passkeys and sign in with them.
+      origins: [process.env.APP_URL!],
+    },
+  }),
+}),
+```
+
+A customer adds a passkey while signed in, and signs in with it later. Each of the two takes a pair of routes: one returns options with a fresh challenge, and one receives what the device signed.
+
+```typescript
+@@filename(src/auth/passkey.controller)
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  CurrentUser,
+  PasskeyService,
+  Public,
+  type PasskeyAuthenticationResponse,
+  type PasskeyRegistrationResponse,
+} from '@nestjs/authentication';
+import type { User } from '../users/user.js';
+
+@Controller('auth/passkeys')
+export class PasskeyController {
+  constructor(private readonly passkeyService: PasskeyService) {}
+
+  // A signed-in customer adds a passkey to their account.
+  @Post('registration/options')
+  @HttpCode(200)
+  registrationOptions(@CurrentUser() user: User) {
+    return this.passkeyService.registrationOptions({ id: user.id, name: user.email });
+  }
+
+  // A registration the service refuses throws PasskeyError, which the module answers with a 401.
+  @Post('registration')
+  async register(@CurrentUser() user: User, @Body() body: PasskeyRegistrationResponse) {
+    const passkey = await this.passkeyService.verifyRegistration(user.id, body);
+    return { id: passkey.id, createdAt: passkey.createdAt };
+  }
+
+  @Get()
+  async list(@CurrentUser() user: User) {
+    const passkeys = await this.passkeyService.listPasskeys(user.id);
+    return passkeys.map(({ id, createdAt, lastUsedAt }) => ({ id, createdAt, lastUsedAt }));
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: User, @Param('id') id: string) {
+    await this.passkeyService.removePasskey(user.id, id);
+  }
+
+  // Anyone can ask to sign in: the browser offers the passkeys it holds for the site.
+  @Public()
+  @Post('authentication/options')
+  @HttpCode(200)
+  authenticationOptions() {
+    return this.passkeyService.authenticationOptions();
+  }
+
+  @Public()
+  @Post('authentication')
+  @HttpCode(200)
+  async authenticate(@Body() body: PasskeyAuthenticationResponse) {
+    const result = await this.passkeyService.authenticate(body);
+    if (!result) {
+      throw new UnauthorizedException('Passkey refused');
+    }
+    return { mfaRequired: result.session.mfa === 'pending' };
+  }
+}
+```
+
+Register the controller:
+
+```typescript
+@@filename(src/auth/auth.module)
+controllers: [
+  // ...
+  OidcController,
+  PasskeyController,
+],
+```
+
+The options and the answers travel as JSON, in the shape browsers read and write themselves. The web app needs no library:
+
+```typescript
+@@filename(passkeys)
+const post = (path: string, body?: unknown) =>
+  fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  }).then((res) => res.json());
+
+// "Add a passkey", for a signed-in customer.
+export async function addPasskey() {
+  const options = await post('/auth/passkeys/registration/options');
+  const credential = await navigator.credentials.create({
+    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+  });
+  return post('/auth/passkeys/registration', (credential as PublicKeyCredential).toJSON());
+}
+
+// "Sign in with a passkey".
+export async function signInWithPasskey() {
+  const options = await post('/auth/passkeys/authentication/options');
+  const assertion = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+  });
+  return post('/auth/passkeys/authentication', (assertion as PublicKeyCredential).toJSON());
+}
+```
+
+- **Registration** asks the device for a discoverable credential, so signing in later needs no email address first. `registrationOptions()` lists the customer's existing passkeys as excluded, so a device that already holds one says so instead of adding a second. `verifyRegistration()` checks the challenge, the origin and the site, accepts ES256, RS256 and EdDSA keys, and saves the passkey for the user you pass, which must be the user the options were made for. It asks for no attestation: the store learns nothing about the make of the device.
+- **Signing in** goes through `SignInService`, as every other first factor does, with `passkey` as the `method` of the `sign-in` event. A customer with an authenticator app still gets a pending session: a passkey doesn't skip [two-factor authentication](/security/authentication#add-two-factor-authentication).
+- **Each challenge works once**, for 5 minutes (the `timeout` option). The service takes it from the store in one step before it checks anything else, so the same answer sent twice is refused the second time.
+- **The device must verify the customer**, with a fingerprint, a face or a PIN: `userVerification` defaults to `'required'`, and an answer without it is refused. With `'preferred'`, a device that only checked that someone was present is accepted too, and the passkey alone no longer proves who used it.
+- **A sign-in works only in the browser that asked for its options.** `authenticationOptions()` sets a transaction cookie, `__Host-passkey_tx`, and refuses a request posted from another site's page with a 403, as a sign-in does. Without the cookie, `authenticate()` refuses the answer before the challenge is used. With `bindToBrowser: false` there is no cookie, for a caller outside HTTP.
+- **One answer for every refusal.** `authenticate()` returns `null` for an unknown passkey, a wrong signature, a used or expired challenge and the rest, and only the `passkey-refused` event says which it was, in its `reason`.
+- **Passkeys synced between devices report a signature counter of 0**, and a counter that stays 0 is accepted. A counter that an authenticator does keep must go up with every sign-in, or the answer is refused as a possible copy.
+
+Signing in with a passkey skips your own sign-in code, so nothing has checked whether the account may still sign in. To refuse a closed or suspended account, register a `PasskeyHandler`. It is optional, and `authenticate()` asks it before it signs the user in:
+
+```typescript
+@@filename(src/auth/passkey-accounts)
+import { Injectable } from '@nestjs/common';
+import { AuthenticationRegistry, PasskeyHandler } from '@nestjs/authentication';
+import { UsersRepository } from '../users/users.repository.js';
+
+@Injectable()
+export class PasskeyAccounts extends PasskeyHandler {
+  constructor(
+    private readonly usersRepository: UsersRepository,
+    registry: AuthenticationRegistry,
+  ) {
+    super();
+    registry.registerHandler('passkey', this);
+  }
+
+  // Return null to refuse: an account that was closed since the passkey was added.
+  resolveUser(userId: string) {
+    return this.usersRepository.findById(userId);
+  }
+}
+```
+
+Add it to the providers of `AuthModule`. A refusal is a `passkey-refused` event with `refused` as its reason.
+
+A passkey can also confirm that the signed-in customer is the one at the keyboard, before something sensitive, without starting a session. Pass the customer's id to both calls: `authenticationOptions({{ '{' }} userId {{ '}' }})` offers only their passkeys, and `verifyAuthentication()` refuses a passkey of anyone else:
+
+```typescript
+@Post('confirm')
+@HttpCode(200)
+async confirm(@CurrentUser() user: User, @Body() body: PasskeyAuthenticationResponse) {
+  const proof = await this.passkeyService.verifyAuthentication(body, { userId: user.id });
+  if (!proof) {
+    throw new UnauthorizedException('Passkey refused');
+  }
+  // proof.userVerified says whether the device checked the customer, not only that someone was there.
+}
+```
+
+Passkeys and their challenges live in memory until you give them a store, like everything else on this page. They are kept by the `passkeys` contract, which only applications that configure `passkey` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add two tables to its schema:
+
+```typescript
+@@filename(src/database/schema)
+import { bigint } from 'drizzle-orm/pg-core';
+// ...
+export const passkeys = pgTable(
+  'passkeys',
+  {
+    // The credential id the device chose: unique across users.
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    // Random, and the same for all of a user's passkeys.
+    userHandle: text('user_handle').notNull(),
+    publicKey: text('public_key').notNull(),
+    algorithm: text('algorithm', { enum: ['ES256', 'RS256', 'EdDSA'] }).notNull(),
+    // An unsigned 32-bit counter doesn't fit an `integer`.
+    counter: bigint('counter', { mode: 'number' }).notNull(),
+    transports: text('transports').array(),
+    createdAt: at('created_at').notNull(),
+    lastUsedAt: at('last_used_at'),
+  },
+  (table) => [index('passkeys_user_id_idx').on(table.userId)],
+);
+
+export const passkeyChallenges = pgTable(
+  'passkey_challenges',
+  {
+    id: text('id').primaryKey(),
+    type: text('type', { enum: ['registration', 'authentication'] }).notNull(),
+    userId: text('user_id'),
+    userHandle: text('user_handle'),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [index('passkey_challenges_expires_at_idx').on(table.expiresAt)],
+);
+```
+
+Then implement `PasskeyStore` in the store, and register it as `passkeys` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { and, eq, lt } from 'drizzle-orm';
+import { type PasskeyChallengeRecord, type PasskeyRecord, type PasskeyStore } from '@nestjs/authentication';
+import { passkeyChallenges, passkeys } from '../database/schema.js';
+// ...
+export class DrizzleAuthenticationStore
+  implements SessionStore, RefreshTokenStore, MfaStore, MagicLinkStore, OidcStateStore, EmailTokenStore, PasskeyStore
+{
+  constructor(/* ... */) {
+    storage.registerSource({
+      // ...
+      passkeys: this,
+    });
+  }
+
+  async savePasskeyChallenge(record: PasskeyChallengeRecord): Promise<void> {
+    await this.db.insert(passkeyChallenges).values(record);
+    await this.trim(passkeyChallenges, record.createdAt);
+  }
+
+  async consumePasskeyChallenge(id: string): Promise<PasskeyChallengeRecord | undefined> {
+    // DELETE ... RETURNING: of two answers to the same challenge, one gets the row.
+    const [row] = await this.db.delete(passkeyChallenges).where(eq(passkeyChallenges.id, id)).returning();
+    return row && withoutNulls(row);
+  }
+
+  async savePasskey(record: PasskeyRecord): Promise<void> {
+    // The primary key rejects a credential id that is taken.
+    await this.db.insert(passkeys).values(record);
+  }
+
+  async getPasskey(id: string): Promise<PasskeyRecord | undefined> {
+    const [row] = await this.db.select().from(passkeys).where(eq(passkeys.id, id));
+    return row && (withoutNulls(row) as PasskeyRecord);
+  }
+
+  async listUserPasskeys(userId: string): Promise<PasskeyRecord[]> {
+    const rows = await this.db.select().from(passkeys).where(eq(passkeys.userId, userId)).orderBy(passkeys.createdAt);
+    return rows.map((row) => withoutNulls(row) as PasskeyRecord);
+  }
+
+  async touchPasskey(id: string, counter: number, usedAt: Date): Promise<boolean> {
+    // One conditional write: the counter must go up, or both be 0 (a synced passkey).
+    const written = await this.db
+      .update(passkeys)
+      .set({ counter, lastUsedAt: usedAt })
+      .where(and(eq(passkeys.id, id), counter === 0 ? eq(passkeys.counter, 0) : lt(passkeys.counter, counter)))
+      .returning({ id: passkeys.id });
+    return written.length > 0;
+  }
+
+  async deletePasskey(id: string, userId: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(passkeys)
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, userId)))
+      .returning({ id: passkeys.id });
+    return deleted.length > 0;
+  }
+}
+```
+
+Add `typeof passkeyChallenges` to the tables `trim()` accepts, so challenges nobody answered are dropped like expired links. Two of the methods are what keep a passkey from being replayed, and each is a single statement: `consumePasskeyChallenge()` hands a challenge out once, and `touchPasskey()` writes a counter only when it goes up, so of two answers with counters 6 and 5, the lower one loses whichever arrives first. With TypeORM, the first is a `DELETE ... RETURNING` like `consumeMagicLink()`, and the second an `update()` with the same condition in its `where`, counting the affected rows.
+
+The contract suite checks the `passkeys` contract only when you list it, so a store written before passkeys still passes. Return the store as `passkeys` from `emptyStore()`, add the two tables to what it truncates, and name the contract:
+
+```typescript
+@@filename(test/drizzle-authentication.store.e2e-spec)
+for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: ['passkeys'], concurrent: true, maxPending: 3 })) {
+  it(c.name, c.run);
+}
+```
 
 #### Add magic-link sign-in
 
@@ -3956,6 +4249,7 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `mfa` | `mfa` |
 | `magicLink` | `sessions`, `magicLinks` |
 | `oidc` | `sessions`, `oidcStates` |
+| `passkey` | `sessions`, `passkeys` |
 | `passwordReset` | `sessions`, `emailTokens` |
 | `emailVerification` | `emailTokens` |
 
@@ -3973,6 +4267,8 @@ Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` co
 | `MfaStore` | `recordMfaFailure()` | an insert, then a count, each committed on its own | a burst of parallel guesses must not all see a low count |
 | `MfaStore` | `saveRecoveryCodes()` | one transaction: delete, then insert | a reader must never see half a batch |
 | `MagicLinkStore`, `OidcStateStore`, `EmailTokenStore` | `consumeMagicLink()`, `consumeOidcState()`, `consumeEmailToken()` | a `DELETE ... RETURNING` | one link must not sign in two browsers, or set two passwords |
+| `PasskeyStore` | `consumePasskeyChallenge()` | a `DELETE ... RETURNING` | one answer to a challenge must not sign in twice |
+| `PasskeyStore` | `touchPasskey()` | a conditional `UPDATE` that only moves the counter up (or keeps a 0 at 0), counting rows | of two answers with counters 6 and 5, the lower one must lose, or 6 could be replayed |
 
 A family of refresh tokens counts as revoked when any of its tokens is, so a successor saved after the revocation is revoked too. And the pending entries (magic links, OIDC logins, email tokens) stay bounded: each save deletes what has expired and, past a cap, what expires first.
 
@@ -4034,6 +4330,12 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `oidc.transactionTtl` | `'10m'` | How long a login may take between the redirect and the callback. |
 | `oidc.cookie` | `secure: true` | Attributes of the `__Host-oidc_tx` transaction cookie. |
 | `oidc.discoveryTtl`, `clockTolerance` | `'1h'`, `'30s'` | How long a discovery document is trusted, and the leeway for ID token time claims. |
+| `passkey.rpId`, `rpName` | required | The site's domain, which passkeys are bound to, and the name devices show. See [Add passkey sign-in](/security/authentication#add-passkey-sign-in). |
+| `passkey.origins` | required | The origins whose pages may register passkeys and sign in with them. |
+| `passkey.timeout` | `'5m'` | How long a challenge lasts, and the browser's timeout. |
+| `passkey.userVerification` | `'required'` | Whether the device must verify the customer (fingerprint, face, PIN). `'preferred'` also accepts a device that only checked that someone was present. |
+| `passkey.bindToBrowser` | `true` | Accept a sign-in only in the browser that asked for its options. |
+| `passkey.cookie` | `secure: true` | Attributes of the `__Host-passkey_tx` transaction cookie. |
 
 The `emailVerification`, `passwordReset`, `magicLink` and `oidc` features also need a registered handler of the same name; one without the other fails at startup. So does a value outside the ranges above, including the `NaN` that `Number()` makes of an environment variable that isn't set.
 
@@ -4078,6 +4380,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `email-verified` | `userId`, `email` | A verification link was used |
 | `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired` or `refused`), `email` | A magic link signed nobody in |
 | `session-touch-failed` | `userId`, `sessionId`, `error` | `SessionStore.touchSession()` failed; the request went on, and the session's idle deadline didn't move |
+| `passkey-refused` | `reason` (`browser`, `challenge`, `origin`, `signature`, `counter`, `refused` and others) | A passkey signed nobody in, or proved nothing |
 
 ##### Errors
 
@@ -4094,6 +4397,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `RefreshTokenError` | 401 | none | `Unauthorized` | A refresh token is invalid, expired or reused; `reason` says which |
 | `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened in another browser than the one that requested it, or after that browser requested five newer ones |
 | `MfaAlreadyEnrolledError` | 409 | none | `Conflict` | `enroll()` without `replace: true` for a user with a confirmed authenticator |
+| `PasskeyError` | 401 | `passkey_refused` | `passkey_refused` | `verifyRegistration()` refused a new passkey; `reason` says why |
 
 When no provider recognises any credentials, the guard answers 401 with `missing_credentials`, and no `error`:
 
