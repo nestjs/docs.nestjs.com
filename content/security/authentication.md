@@ -4239,6 +4239,8 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 
 **Registration.** A store is an ordinary singleton provider that registers itself in its constructor with `registerSource()` on the injectable `AuthenticationStorage`, by contract name: `sessions`, `refreshTokens`, `mfa`, `magicLinks`, `oidcStates` and `emailTokens`. Method names never repeat across the contracts, so one class can implement all six, or several classes can split them. The registry checks each store's shape at once, refuses a second store for a name unless it passes `replace: true`, and locks when `AuthenticationModule` initializes, logging where each kind of state lives. A contract with no store uses its in-memory default, which loses everything on restart and isn't shared between instances.
 
+**Opt-in contracts.** A feature that is off unless you configure it brings a contract of its own, described in its section. The registry, the production guard and the rules below apply to it like the six, and the contract suite checks it only when its name is in `contracts`.
+
 **Production guard.** With `NODE_ENV=production`, startup fails while a contract that a configured feature uses has no store, naming each missing interface:
 
 | Configured | Contracts |
