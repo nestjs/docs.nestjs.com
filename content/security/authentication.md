@@ -29,6 +29,7 @@ These are the endpoints you'll build, and the section that adds each one:
 | `POST /auth/passkeys/registration/options`, `POST /auth/passkeys/registration`, `POST /auth/passkeys/authentication/options`, `POST /auth/passkeys/authentication`, `GET /auth/passkeys`, `DELETE /auth/passkeys/:id` | [Add passkey sign-in](/security/authentication#add-passkey-sign-in) |
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
 | `POST /auth/magic-link/code`, `POST /auth/token/code` | [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) |
+| `POST /auth/magic-link/hand-off`, `POST /auth/token/handoff` | [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
 
@@ -2275,6 +2276,210 @@ for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: [
 }
 ```
 
+#### Hand a magic link to the mobile app
+
+A customer of the mobile app who taps the link in the email lands in a browser, not in the app, and the browser's session cookie is no use to the app. A handoff takes the sign-in back to the app, the way native apps sign in with OAuth (RFC 8252), with PKCE:
+
+1. The app makes a random `code_verifier`, keeps it, and asks for the link with its callback URL and the verifier's SHA-256 hash, the challenge.
+2. The link opens the web page as before. The page posts what the link carries, and the API answers with where to send the browser: the app's callback URL, with a one-time code.
+3. The app exchanges the code, its verifier and the customer's second factor for tokens.
+
+Enable it with the callback URLs of your clients. It needs `accessToken`, which [Issue tokens to the mobile app](/security/authentication#issue-tokens-to-the-mobile-app) configured:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    handoff: {
+      // An https link the app has claimed (a universal link, an app link).
+      redirectUris: ['https://app.example.com/signed-in'],
+    },
+  }),
+}),
+```
+
+The request route passes on what the app sent, and a second route serves the page:
+
+```typescript
+@@filename(src/auth/magic-link.controller)
+import { MagicLinkService, Public, type HandoffRequest } from '@nestjs/authentication';
+// ...
+@Post()
+@HttpCode(202)
+async request(
+  @Body() body: EmailDto,
+  @Body('redirectTo') redirectTo?: string,
+  // From the mobile app: { redirectUri, codeChallenge, state }.
+  @Body('handoff') handoff?: HandoffRequest,
+) {
+  await this.magicLinkService.create(body.email, { redirectTo, handoff });
+}
+
+// Called by the page that a link made for the app opens, with what the link's URL carries.
+@Post('hand-off')
+@HttpCode(200)
+async handOff(@Body('token') token: string, @Body('handoff') handoff: HandoffRequest) {
+  const result = await this.magicLinkService.handOff(token, handoff);
+  if (!result) {
+    throw new UnauthorizedException('Invalid or expired link');
+  }
+  return { redirectTo: result.redirectUri };
+}
+```
+
+A link made for the app has three more query parameters than `token`: `redirect_uri`, `code_challenge` and, if the app sent one, `state`. The page tells the two kinds of link apart by them, and posts them back as it found them:
+
+```typescript
+@@filename(magic)
+const params = new URLSearchParams(location.search);
+const token = params.get('token');
+const redirectUri = params.get('redirect_uri');
+
+if (redirectUri) {
+  // A link the mobile app asked for: hand the sign-in back to it.
+  const handoff = {
+    redirectUri,
+    codeChallenge: params.get('code_challenge'),
+    state: params.get('state') ?? undefined,
+  };
+  const { redirectTo } = await post('/auth/magic-link/hand-off', { token, handoff });
+  location.href = redirectTo;
+} else {
+  const { redirectTo } = await post('/auth/magic-link/consume', { token });
+  location.href = redirectTo;
+}
+```
+
+The app is opened with `?code=...&state=...`, and exchanges the code:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class HandoffTokenRequestDto {
+  @IsString()
+  code: string;
+
+  @IsString()
+  codeVerifier: string;
+
+  @IsOptional()
+  @IsString()
+  totp?: string;
+
+  @IsOptional()
+  @IsString()
+  recoveryCode?: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const handoffTokenRequestSchema = z.object({
+  code: z.string(),
+  codeVerifier: z.string(),
+  totp: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+export type HandoffTokenRequestDto = z.infer<typeof handoffTokenRequestSchema>;
+```
+
+```typescript
+@@filename(src/auth/tokens.controller)
+import { HandoffService, TokenService } from '@nestjs/authentication';
+// ...
+constructor(
+  // ...
+  private readonly handoffService: HandoffService,
+) {}
+
+// The mobile app: the code it was opened with, the verifier it kept, and the second factor.
+@Post('handoff')
+@HttpCode(200)
+async handoff(@Body() body: HandoffTokenRequestDto) {
+  const tokens = await this.handoffService.exchange(body.code, body.codeVerifier, {
+    secondFactor: { code: body.totp, recoveryCode: body.recoveryCode },
+  });
+  if (!tokens) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return tokens;
+}
+```
+
+On the app's side, the verifier is 32 random bytes in base64url, and the challenge is the base64url SHA-256 hash of that text. The API takes no other kind of challenge:
+
+```typescript
+const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+const codeVerifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+const codeChallenge = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier)));
+
+await post('/auth/magic-link', {
+  email,
+  handoff: { redirectUri: 'https://app.example.com/signed-in', codeChallenge, state },
+});
+```
+
+- **The callback URL must be listed, exactly.** A `redirectUri` that isn't one of `handoff.redirectUris`, character for character, gets a 400 when the app asks and again when the page posts, before the link is looked at. There are no prefixes or wildcards, and the port counts, so a command-line tool listens on a fixed one.
+- **A link made for the app can't become a cookie session, and the other way round.** It is stored under its token together with the callback URL, the challenge and the state, so `handOff()` finds it only with the values the app asked with, and `consume()` never finds it. A page can't send the code anywhere else, and calling the wrong one of the two uses nothing up.
+- **Such a link opens in any browser.** It sets no transaction cookie: the mail is opened wherever the customer reads it, and the app's verifier is what ties the sign-in to the app that asked.
+- **The code is worth nothing without the verifier.** `exchange()` hashes the verifier and compares it with the challenge the sign-in started with. A code presented with another verifier is gone, since whoever sent it isn't the app it was made for, and a code presented several times at once issues tokens once.
+- **The second factor goes in the same request.** For a customer with an authenticator, an exchange without `totp` gets the 401 with `mfa_required`, and the same code works again with one. A code lasts 5 minutes (`handoff.ttl`), long enough to type it.
+- **Nobody is signed in until the exchange.** `handOff()` creates no session and sets no cookie. The `sign-in` event comes from `exchange()`, with `magic-link` as its `method`, and a refused exchange is a `handoff-refused` event with `unknown`, `expired` or `verifier` as its reason.
+
+PKCE protects a sign-in that the app started itself. It doesn't help when someone else asked for the link: whoever requests a link to a customer's address holds the verifier, and if the customer opens that link, the callback URL alone decides who receives the code. So what you list in `redirectUris` matters. An `https:` link that your app has claimed reaches only your app. A scheme of your own, such as `com.example.app:/signed-in`, can be registered by any app on the device, and a loopback address, such as `http://127.0.0.1:8123/callback` for a command-line tool, is answered by whichever process listens there. Both are accepted; plain `http:` anywhere else, a fragment, and schemes such as `javascript:` fail at startup.
+
+With [`magicLink.code`](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) set as well, the same email carries a code, and a customer who would rather type it into the app does that instead: the link and the code still spend each other.
+
+`HandoffService` isn't tied to magic links. `start(userId, handoff)` makes the code for a user whose first factor you checked yourself, such as a password entered on a page in the system browser, and returns the callback URL to send the browser to. `check(handoff)` validates what a client sent before you begin.
+
+Handoff codes live in memory until they have a store, kept by the `handoffs` contract, which only applications that configure `handoff` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add a table:
+
+```typescript
+@@filename(src/database/schema)
+// Sign-ins being handed to a token client, by the SHA-256 of the code.
+export const handoffs = pgTable(
+  'handoffs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    method: text('method'),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [index('handoffs_expires_at_idx').on(table.expiresAt)],
+);
+```
+
+Then implement `HandoffStore` in the store, and register it as `handoffs` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { type HandoffRecord, type HandoffStore } from '@nestjs/authentication';
+import { handoffs } from '../database/schema.js';
+// ...
+async saveHandoff(record: HandoffRecord): Promise<void> {
+  await this.db.insert(handoffs).values(record);
+  await this.trim(handoffs, record.createdAt);
+}
+
+// Reads without taking: an exchange that lacks its second factor leaves the code for the next request.
+async getHandoff(id: string): Promise<HandoffRecord | undefined> {
+  const [row] = await this.db.select().from(handoffs).where(eq(handoffs.id, id));
+  return row && withoutNulls(row);
+}
+
+async consumeHandoff(id: string): Promise<HandoffRecord | undefined> {
+  // DELETE ... RETURNING: of two requests with the same code, one gets the row.
+  const [row] = await this.db.delete(handoffs).where(eq(handoffs.id, id)).returning();
+  return row && withoutNulls(row);
+}
+```
+
+Add `typeof handoffs` to the tables `trim()` accepts. With TypeORM, the three are an `insert()`, a `findOneBy()` and the same `DELETE ... RETURNING` as `consumeMagicLink()`. The contract suite checks the `handoffs` contract only when you list it, like `magicLinkCodes`: return the store as `handoffs` from `emptyStore()`, add the table to what it truncates, and name the contract.
+
 #### Let customers manage their sessions
 
 Sessions live on the server, so customers can see where they're signed in and end any of those sessions. To tell those sessions apart, record the browser each one belongs to. `session.metadata` runs whenever a customer signs in, with a password, with Google or with a magic link, and what it returns is stored with the new session:
@@ -4454,6 +4659,7 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `mfa` | `mfa` |
 | `magicLink` | `magicLinks` |
 | `magicLink` with `code` | also `magicLinkCodes` |
+| `handoff` | `handoffs` |
 | `oidc` | `sessions`, `oidcStates` |
 | `passkey` | `sessions`, `passkeys` |
 | `passwordReset` | `sessions`, `emailTokens` |
@@ -4474,6 +4680,7 @@ A magic link that signs a browser in needs the `sessions` store too, which the s
 | `MfaStore` | `saveRecoveryCodes()` | one transaction: delete, then insert | a reader must never see half a batch |
 | `MagicLinkCodeStore` | `saveMagicLinkCode()` | an insert, then a count, each committed on its own | parallel requests must not all slip under the cap of codes per address |
 | `MagicLinkCodeStore` | `attemptMagicLinkCodes()` | an `UPDATE ... SET attempts = attempts + 1 ... RETURNING` | a burst of parallel guesses must each get their own count |
+| `HandoffStore` | `consumeHandoff()` | a `DELETE ... RETURNING` | one handoff code must not issue tokens twice |
 | `MagicLinkStore`, `OidcStateStore`, `EmailTokenStore` | `consumeMagicLink()`, `consumeOidcState()`, `consumeEmailToken()` | a `DELETE ... RETURNING` | one link must not sign in two browsers, or set two passwords |
 | `PasskeyStore` | `consumePasskeyChallenge()` | a `DELETE ... RETURNING` | one answer to a challenge must not sign in twice |
 | `PasskeyStore` | `touchPasskey()` | a conditional `UPDATE` that only moves the counter up (or keeps a 0 at 0), counting rows | of two answers with counters 6 and 5, the lower one must lose, or 6 could be replayed |
@@ -4533,6 +4740,8 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `magicLink.bindToBrowser` | `true` | Accept a link only in the browser that requested it. |
 | `magicLink.cookie` | `secure: true` | Attributes of the `__Host-magic_link_tx` transaction cookie. |
 | `magicLink.code` | off | `true` emails a code with each link. An object sets `length` (`6`, from 6 to 10 digits), `maxAttempts` (`5` guesses per code) and `maxPerEmail` (`3` codes waiting per address). See [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email). |
+| `handoff.redirectUris` | required | The callback URLs a sign-in may be handed to, matched exactly: `https:`, `http:` on a loopback address, or a scheme of your app. Needs `accessToken`. See [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app). |
+| `handoff.ttl` | `'5m'` | Lifetime of a handoff code. |
 | `oidc.callbackUrl` | required | The public callback URL, with `:provider` in place of the provider's name, or a function of the request that returns it. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.providers` | required | Provider configurations by name, such as `google()`, `github()` and `microsoft()`, which also takes the directory's `tenant` id, or a function of the name that returns one. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.redirectAfterLogin` | `/` | Where to land when the login had no `redirectTo`. |
@@ -4588,6 +4797,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `password-reset` | `userId` | A reset link set a new password |
 | `email-verified` | `userId`, `email` | A verification link was used |
 | `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired`, `refused`, and for a code also `code` or `locked`), `email` | A magic link, or the code sent with it, signed nobody in |
+| `handoff-refused` | `reason` (`unknown`, `expired` or `verifier`), `userId` | A handoff code issued no tokens |
 | `session-touch-failed` | `userId`, `sessionId`, `error` | `SessionStore.touchSession()` failed; the request went on, and the session's idle deadline didn't move |
 | `passkey-refused` | `reason` (`browser`, `challenge`, `origin`, `signature`, `counter`, `refused` and others) | A passkey signed nobody in, or proved nothing |
 
