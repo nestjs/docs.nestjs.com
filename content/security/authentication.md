@@ -28,6 +28,7 @@ These are the endpoints you'll build, and the section that adds each one:
 | `GET /auth/oidc/google/login`, `GET /auth/oidc/google/callback` | [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google) |
 | `POST /auth/passkeys/registration/options`, `POST /auth/passkeys/registration`, `POST /auth/passkeys/authentication/options`, `POST /auth/passkeys/authentication`, `GET /auth/passkeys`, `DELETE /auth/passkeys/:id` | [Add passkey sign-in](/security/authentication#add-passkey-sign-in) |
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
+| `POST /auth/magic-link/code`, `POST /auth/token/code` | [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
 
@@ -2070,6 +2071,208 @@ controllers: [
   OidcController,
   MagicLinkController,
 ],
+```
+
+#### Add a sign-in code to the magic-link email
+
+A link only helps a customer who can open it where they asked for it. A short code that they type on the screen where they started covers the rest: mail read on the phone for a sign-in begun on the laptop, the mobile app, and an API that has no page for a link to open. With `code` set, each magic-link email carries both:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    magicLink: { url: `${process.env.APP_URL}/sign-in/magic`, code: true },
+  }),
+}),
+```
+
+The handler's `send()` now gets the code with the link. Give it a template of its own, and choose the template by whether there is a code: an address that already has three codes waiting gets the link alone (see below).
+
+```html
+@@filename(src/mail/templates/magic-link-code.html)
+<p>Your sign-in code is <strong>{{ '{' }}{{ '{' }} code {{ '}' }}{{ '}' }}</strong>.</p>
+<p>Or <a href="{{ '{' }}{{ '{' }} url {{ '}' }}{{ '}' }}">sign in with this link</a>.</p>
+<p>Both work once, for 15 minutes. If you didn't ask for them, ignore this email.</p>
+```
+
+```typescript
+@@filename(src/auth/magic-link.mailer)
+@Injectable()
+export class MagicLinkMail implements Mailable<MagicLink> {
+  render({ url, code }: MagicLink) {
+    return {
+      subject: code ? `${code} is your sign-in code` : 'Your sign-in link',
+      template: code ? 'magic-link-code' : 'magic-link',
+      context: { url, code },
+    };
+  }
+}
+```
+
+The web app shows a field for the code after it asked for the email, and posts what the customer types, with the address they asked with:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class SignInCodeDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  code: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const signInCodeSchema = z.object({ email: z.email(), code: z.string() });
+export type SignInCodeDto = z.infer<typeof signInCodeSchema>;
+```
+
+```typescript
+@@filename(src/auth/magic-link.controller)
+// The code from the email, typed in the browser that asked for it.
+@Post('code')
+@HttpCode(200)
+async code(@Body() body: SignInCodeDto) {
+  const result = await this.magicLinkService.consumeCode(body.email, body.code);
+  if (!result) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return { redirectTo: result.redirectTo ?? '/', mfaRequired: result.session.mfa === 'pending' };
+}
+```
+
+`consumeCode()` answers as `consume()` does: a session through `SignInService`, so two-factor authentication still applies, or `null`, with a `magic-link-refused` event that says why. The differences come from a code being short:
+
+- **One email signs in once.** The code and the link spend each other: whichever is used first, the other stops working, and a code and a link that arrive at the same moment sign in once.
+- **A code takes five guesses**, right or wrong, counted before each one is checked, so a burst of parallel guesses gets five checks and no more. After that the code is refused as `locked`, while the link in the same email still works. Spaces and hyphens in what the customer types are ignored, and something that couldn't be a code isn't counted.
+- **An address has at most three codes waiting.** Each new code is five more guesses, so past three, `create()` sends the link alone until a code expires or signs in. A code that used up its guesses keeps its place until it expires. With the defaults, that is 15 guesses at a six-digit code per 15 minutes for one address. `code` also takes an object, `{{ '{' }} length, maxAttempts, maxPerEmail {{ '}' }}`, to change the three numbers.
+- **A code works only in the browser that asked for it**, like its link: `consumeCode()` reads the same transaction cookie, and without it throws the `MagicLinkError` that the module answers with `not_this_browser`. That stops a code someone read over the customer's shoulder or talked them into reading out. It doesn't stop guessing: anyone can ask for a code for someone else's address and guess from their own browser, which is what the two limits above are for.
+- **The throttler adds limits of its own.** With [Rate-limit sign-in](/security/authentication#rate-limit-sign-in) in place, the request route takes 3 requests per 15 minutes for one address from one IP address, and the routes that check a code fall under the `account` limit, like every route whose body names an `email`: 5 requests per 15 minutes. Those slow one client down. The package's two limits hold whatever the IP address. From many IP addresses, someone can still keep a customer's address at three waiting codes, and the customer's email then carries the link alone.
+
+The mobile app has no cookie session to put the customer in. It exchanges the code for tokens instead, and sends the second factor in the same request:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class CodeTokenRequestDto extends SignInCodeDto {
+  @IsOptional()
+  @IsString()
+  totp?: string;
+
+  @IsOptional()
+  @IsString()
+  recoveryCode?: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const codeTokenRequestSchema = signInCodeSchema.extend({
+  totp: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+export type CodeTokenRequestDto = z.infer<typeof codeTokenRequestSchema>;
+```
+
+```typescript
+@@filename(src/auth/tokens.controller)
+import { MagicLinkService, TokenService } from '@nestjs/authentication';
+// ...
+constructor(
+  // ...
+  private readonly magicLinkService: MagicLinkService,
+) {}
+
+// The mobile app: the code from the email, and the customer's second factor if they have one.
+@Post('code')
+@HttpCode(200)
+async code(@Body() body: CodeTokenRequestDto) {
+  const tokens = await this.magicLinkService.exchangeCode(body.email, body.code, {
+    secondFactor: { code: body.totp, recoveryCode: body.recoveryCode },
+  });
+  if (!tokens) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return tokens;
+}
+```
+
+- `exchangeCode()` is `TokenService.issue()` with the emailed code as the first factor, and `email-code` as the `method` of the `sign-in` event. For a customer with an authenticator, a request without `totp` gets the same 401 with `mfa_required` as the [password route](/security/authentication#add-two-factor-authentication), and the app asks for the code from the authenticator and sends the request again.
+- **The emailed code is spent only when tokens are issued**, so it is still good for that second request. Each request counts as one of its five guesses, though, including the one that only lacked the second factor.
+- **The app sends the transaction cookie back**, which the request route set when the app asked for the email. An HTTP client that keeps cookies does this on its own; one that doesn't can send the `Set-Cookie` value it received as its `Cookie` header. An application whose clients can't do either sets `bindToBrowser: false`, which also lets links open on another device.
+
+Codes live in memory until they have a store, kept by the `magicLinkCodes` contract, which only applications that set `code` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add a table:
+
+```typescript
+@@filename(src/database/schema)
+// The codes emailed with magic links: found by `key`, capped per `email`.
+export const magicLinkCodes = pgTable(
+  'magic_link_codes',
+  {
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    hash: text('hash').notNull(),
+    linkId: text('link_id').notNull(),
+    email: text('email').notNull(),
+    attempts: integer('attempts').notNull(),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [
+    index('magic_link_codes_key_idx').on(table.key),
+    index('magic_link_codes_email_idx').on(table.email),
+    index('magic_link_codes_expires_at_idx').on(table.expiresAt),
+  ],
+);
+```
+
+Then implement `MagicLinkCodeStore` in the store, and register it as `magicLinkCodes` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { type MagicLinkCodeRecord, type MagicLinkCodeStore } from '@nestjs/authentication';
+import { magicLinkCodes } from '../database/schema.js';
+// ...
+async saveMagicLinkCode(record: MagicLinkCodeRecord, maxPerEmail: number): Promise<boolean> {
+  // Insert, then count, each committed on its own (no transaction): every code counts itself
+  // and all those saved before it, so parallel requests can't all slip under the cap.
+  await this.db.insert(magicLinkCodes).values(record);
+  await this.trim(magicLinkCodes, record.createdAt);
+  const [{ count }] = await this.db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(magicLinkCodes)
+    .where(eq(magicLinkCodes.email, record.email));
+  if (count <= maxPerEmail) return true;
+  await this.db.delete(magicLinkCodes).where(eq(magicLinkCodes.id, record.id));
+  return false;
+}
+
+attemptMagicLinkCodes(key: string): Promise<MagicLinkCodeRecord[]> {
+  // UPDATE ... RETURNING: each of several parallel guesses gets its own count.
+  return this.db
+    .update(magicLinkCodes)
+    .set({ attempts: sql`${magicLinkCodes.attempts} + 1` })
+    .where(eq(magicLinkCodes.key, key))
+    .returning();
+}
+
+async deleteMagicLinkCode(id: string): Promise<void> {
+  await this.db.delete(magicLinkCodes).where(eq(magicLinkCodes.id, id));
+}
+```
+
+Add `typeof magicLinkCodes` to the tables `trim()` accepts. The first two methods are what keep a short code from being guessed. `saveMagicLinkCode()` inserts before it counts, as `recordMfaFailure()` does, and `attemptMagicLinkCodes()` adds the guess in the statement that returns the code, never a read followed by a write. With TypeORM, the first is an `insert()`, a `countBy()` and a `delete()`, each on its own, and the second an `update()` in the query builder with `set({{ '{' }} attempts: () => 'attempts + 1' {{ '}' }})` and `returning('*')`.
+
+The store keeps a hash of each code, made with the secret from the browser's transaction cookie, so the table alone gives nobody six digits to check. With `bindToBrowser: false` there is no such secret, and whoever reads the table could work a code out before it expires.
+
+The contract suite checks the `magicLinkCodes` contract only when you list it. Return the store as `magicLinkCodes` from `emptyStore()`, add the table to what it truncates, and name the contract:
+
+```typescript
+@@filename(test/drizzle-authentication.store.e2e-spec)
+for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: ['magicLinkCodes'], concurrent: true, maxPending: 3 })) {
+  it(c.name, c.run);
+}
 ```
 
 #### Let customers manage their sessions
@@ -4249,13 +4452,14 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `accessToken`, with refresh tokens on | `refreshTokens` |
 | `accessToken`, with `refreshToken` set to `false` | none |
 | `mfa` | `mfa` |
-| `magicLink` | `sessions`, `magicLinks` |
+| `magicLink` | `magicLinks` |
+| `magicLink` with `code` | also `magicLinkCodes` |
 | `oidc` | `sessions`, `oidcStates` |
 | `passkey` | `sessions`, `passkeys` |
 | `passwordReset` | `sessions`, `emailTokens` |
 | `emailVerification` | `emailTokens` |
 
-Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
+A magic link that signs a browser in needs the `sessions` store too, which the session provider's row already asks for; an application that only [exchanges codes for tokens](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) registers none. Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
 
 **The methods that must be atomic.** Whatever decides that something works only once is one conditional statement, never a read followed by a write. The other methods are plain reads, inserts and deletes. The refresh-token revocations, and the sweep of expired families in `saveRefreshToken()`, lock their rows in id order first: two statements that lock the same rows in different orders deadlock. None takes your transaction: authentication state is written on its own, never as part of a business transaction.
 
@@ -4268,6 +4472,8 @@ Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` co
 | `MfaStore` | `claimTotpStep()`, `consumeRecoveryCode()` | a conditional `UPDATE`, a `DELETE`, counting rows | a replayed code must fail |
 | `MfaStore` | `recordMfaFailure()` | an insert, then a count, each committed on its own | a burst of parallel guesses must not all see a low count |
 | `MfaStore` | `saveRecoveryCodes()` | one transaction: delete, then insert | a reader must never see half a batch |
+| `MagicLinkCodeStore` | `saveMagicLinkCode()` | an insert, then a count, each committed on its own | parallel requests must not all slip under the cap of codes per address |
+| `MagicLinkCodeStore` | `attemptMagicLinkCodes()` | an `UPDATE ... SET attempts = attempts + 1 ... RETURNING` | a burst of parallel guesses must each get their own count |
 | `MagicLinkStore`, `OidcStateStore`, `EmailTokenStore` | `consumeMagicLink()`, `consumeOidcState()`, `consumeEmailToken()` | a `DELETE ... RETURNING` | one link must not sign in two browsers, or set two passwords |
 | `PasskeyStore` | `consumePasskeyChallenge()` | a `DELETE ... RETURNING` | one answer to a challenge must not sign in twice |
 | `PasskeyStore` | `touchPasskey()` | a conditional `UPDATE` that only moves the counter up (or keeps a 0 at 0), counting rows | of two answers with counters 6 and 5, the lower one must lose, or 6 could be replayed |
@@ -4326,6 +4532,7 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `magicLink.url` | required | The page magic links open. `ttl` defaults to `'15m'`. See [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in). |
 | `magicLink.bindToBrowser` | `true` | Accept a link only in the browser that requested it. |
 | `magicLink.cookie` | `secure: true` | Attributes of the `__Host-magic_link_tx` transaction cookie. |
+| `magicLink.code` | off | `true` emails a code with each link. An object sets `length` (`6`, from 6 to 10 digits), `maxAttempts` (`5` guesses per code) and `maxPerEmail` (`3` codes waiting per address). See [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email). |
 | `oidc.callbackUrl` | required | The public callback URL, with `:provider` in place of the provider's name, or a function of the request that returns it. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.providers` | required | Provider configurations by name, such as `google()`, `github()` and `microsoft()`, which also takes the directory's `tenant` id, or a function of the name that returns one. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.redirectAfterLogin` | `/` | Where to land when the login had no `redirectTo`. |
@@ -4380,7 +4587,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `password-reset-requested` | `email`, `userId` (absent for an unknown address) | Someone asked for a reset link |
 | `password-reset` | `userId` | A reset link set a new password |
 | `email-verified` | `userId`, `email` | A verification link was used |
-| `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired` or `refused`), `email` | A magic link signed nobody in |
+| `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired`, `refused`, and for a code also `code` or `locked`), `email` | A magic link, or the code sent with it, signed nobody in |
 | `session-touch-failed` | `userId`, `sessionId`, `error` | `SessionStore.touchSession()` failed; the request went on, and the session's idle deadline didn't move |
 | `passkey-refused` | `reason` (`browser`, `challenge`, `origin`, `signature`, `counter`, `refused` and others) | A passkey signed nobody in, or proved nothing |
 
@@ -4397,7 +4604,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `AuthenticationError` | 401 | its `code`, if any | its `code`; else `Unauthorized` with a message, none without | Bad credentials, or `requireUser()` without a user (no message, no code) |
 | `JwtError` | 401 | none | `Unauthorized` | A token is malformed, badly signed, expired, or for another issuer or audience |
 | `RefreshTokenError` | 401 | none | `Unauthorized` | A refresh token is invalid, expired or reused; `reason` says which |
-| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened in another browser than the one that requested it, or after that browser requested five newer ones |
+| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened, or its code entered, in another browser than the one that requested it, or after that browser requested five newer ones |
 | `MfaAlreadyEnrolledError` | 409 | none | `Conflict` | `enroll()` without `replace: true` for a user with a confirmed authenticator |
 | `PasskeyError` | 401 | `passkey_refused` | `passkey_refused` | `verifyRegistration()` refused a new passkey; `reason` says why |
 
