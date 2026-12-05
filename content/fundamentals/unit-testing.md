@@ -417,6 +417,105 @@ The compiled module has several useful methods, as described in the following ta
 
 > info **Hint** Keep your e2e test files inside the `test` directory. Test files should have an `.e2e-spec` suffix.
 
+#### End-to-end testing a gRPC microservice
+
+Use a gRPC client instead of Supertest to test a gRPC service through its transport. A direct controller call can test the handler logic, but does not verify that the protobuf RPC reaches the intended handler.
+
+For this example, install `@nestjs/microservices`, `@grpc/grpc-js`, and `@grpc/proto-loader`. Keep the following contract in `test/greeting.proto`:
+
+```protobuf
+syntax = "proto3";
+package greeting;
+
+service Greeter {
+  rpc SayHello (HelloRequest) returns (HelloReply);
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloReply {
+  string message = 1;
+}
+```
+
+The following test uses Node's built-in test runner. Place the TypeScript source in `test/greeting.e2e.test.ts` and compile it to `dist/greeting.e2e.test.js` before running `node --test dist/greeting.e2e.test.js`. The example assumes CommonJS output and TypeScript decorator support; adjust the path to the proto file if your build puts the compiled test elsewhere.
+
+```typescript
+import 'reflect-metadata';
+import { deepStrictEqual } from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { test } from 'node:test';
+import { Client, credentials, loadPackageDefinition } from '@grpc/grpc-js';
+import type { CallOptions, ClientUnaryCall, requestCallback } from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
+import { Controller } from '@nestjs/common';
+import { GrpcMethod, Transport } from '@nestjs/microservices';
+import type { MicroserviceOptions } from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+
+type HelloRequest = { name: string };
+type HelloReply = { message: string };
+
+interface GreeterClient extends Client {
+  sayHello(
+    request: HelloRequest,
+    options: CallOptions,
+    callback: requestCallback<HelloReply>,
+  ): ClientUnaryCall;
+}
+
+@Controller()
+class GreeterController {
+  @GrpcMethod('Greeter', 'SayHello')
+  sayHello({ name }: HelloRequest): HelloReply {
+    return { message: `Hello, ${name}!` };
+  }
+}
+
+test('routes a real unary gRPC call to the Nest controller', { timeout: 10_000 }, async () => {
+  const url = `127.0.0.1:${process.env.GRPC_TEST_PORT ?? '50071'}`;
+  // The proto stays next to the source tests; tsc emits only the JavaScript.
+  const protoPath = resolve(__dirname, '../test/greeting.proto');
+  const moduleRef = await Test.createTestingModule({
+    controllers: [GreeterController],
+  }).compile();
+  const app = moduleRef.createNestMicroservice<MicroserviceOptions>({
+    transport: Transport.GRPC,
+    options: { url, package: 'greeting', protoPath },
+  });
+
+  try {
+    await app.listen();
+
+    const descriptor = loadPackageDefinition(loadSync(protoPath)) as unknown as {
+      greeting: {
+        Greeter: new (address: string, creds: ReturnType<typeof credentials.createInsecure>) => GreeterClient;
+      };
+    };
+    const client = new descriptor.greeting.Greeter(url, credentials.createInsecure());
+
+    try {
+      const reply = await new Promise<HelloReply>((resolveReply, reject) => {
+        client.sayHello({ name: 'Ama' }, { deadline: Date.now() + 2_000 }, (error, value) => {
+          if (error) return reject(error);
+          if (!value) return reject(new Error('The gRPC server returned no reply'));
+          resolveReply(value);
+        });
+      });
+      deepStrictEqual(reply, { message: 'Hello, Ama!' });
+    } finally {
+      client.close();
+    }
+  } finally {
+    await app.close();
+  }
+});
+```
+
+The test starts a Nest microservice on loopback and verifies the response to a real unary RPC. The deadline bounds the client call, and the `finally` blocks close both the client and the server even when an assertion fails. If port 50071 is in use, set `GRPC_TEST_PORT` to an available port. Use insecure credentials only for local testing.
+
 #### Asserting on logs
 
 To check what your code logs, pass a `CapturingLogger` (exported from `@nestjs/testing`) to `setLogger()`. It records every log call, from the framework and from every `Logger` instance, as structured data instead of printing it:
