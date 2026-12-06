@@ -120,7 +120,13 @@ The `options` property is specific to the chosen transporter. The <strong>Kafka<
     <td><code>postfixId</code></td>
     <td>Suffix appended to the <code>clientId</code> and <code>groupId</code> values. Defaults to <code>'-server'</code> on the server and <code>'-client'</code> on the client (<code>string</code>)</td>
   </tr>
+  <tr>
+    <td><code>gracePeriod</code></td>
+    <td>Server only. Longest time in milliseconds that closing the server waits, after its consumer has stopped, for the replies still being sent before it disconnects its producer. Set to <code>0</code> to disconnect it at once. Defaults to <code>10000</code> (<code>number</code>)</td>
+  </tr>
 </table>
+
+> info **Hint** The consumer stops only once the event handlers that are running have completed and each request being handled has produced its first reply; `gracePeriod` does not limit that wait. A request handler that returns a stream which never completes then takes the whole `gracePeriod`.
 
 #### Client
 
