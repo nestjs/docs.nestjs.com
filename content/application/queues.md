@@ -48,7 +48,7 @@ The `forRoot()` method registers a `bullmq` configuration object that all queues
 - `backendFactory: BullMQBackendFactory` - Factory function for pluggable backends (e.g., PostgreSQL). See [Pluggable backends](/application/queues#pluggable-backends) for more information.
 - `prefix: string` - Prefix for all queue keys (defaults to `bull`).
 - `defaultJobOptions: DefaultJobOptions` - Default settings for new jobs. See [DefaultJobOptions](https://docs.bullmq.io/api/interfaces/v6.DefaultJobOptions.html) for more information. These don't take effect for jobs added through a `FlowProducer`; see [bullmq#1034](https://github.com/taskforcesh/bullmq/issues/1034) for an explanation.
-- `defaultWorkerOptions: WorkerOptions` - Default settings for every worker, such as `lockDuration` or `drainDelay`. See [Worker options](/application/queues#worker-options) for more information.
+- `defaultWorkerOptions: Omit<WorkerOptions, 'connection'>` - Default settings for every worker, such as `lockDuration` or `drainDelay`. `connection` can't be set here, because workers inherit it from the queue. See [Worker options](/application/queues#worker-options) for more information.
 - `settings: AdvancedRepeatOptions` - Advanced settings for repeatable jobs. These should usually not be changed. See [AdvancedRepeatOptions](https://docs.bullmq.io/api/interfaces/v6.AdvancedRepeatOptions.html) for more information.
 - `extraOptions` - Extra options for module initialization. See [Manual registration](/application/queues#manual-registration).
 
@@ -337,7 +337,7 @@ BullModule.forRootAsync({
 
 A worker's options are combined in this order, with later ones taking precedence:
 
-1. The settings it shares with its queue: `connection`, `prefix`, `telemetry`, and `skipVersionCheck`.
+1. The settings it shares with its queue, such as `connection`, `prefix`, `telemetry`, and `skipVersionCheck`.
 2. `defaultWorkerOptions`. If both `forRoot()` and `registerQueue()` set it, the queue's object replaces the root one as a whole (keys aren't merged).
 3. The options passed to `@Processor()` or to a `processors` entry in `registerQueue()`.
 
