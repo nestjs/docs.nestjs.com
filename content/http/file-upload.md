@@ -155,7 +155,7 @@ The following snippet uses both validators with `ParseFilePipe`:
 file: Express.Multer.File,
 ```
 
-> warning **Warning** `FileTypeValidator` checks the first bytes of the file. It doesn't change `file.mimetype` unless you set its `overrideMimeType` option to `true`, and it doesn't look at `file.originalname`: both still come from the client. A file can also be a valid image and valid HTML at the same time, so a file that passes the check is not necessarily safe to serve as it is. When you store and serve uploads, use the detected type (`overrideMimeType: true`), generate the file name and extension yourself, and serve the files with `X-Content-Type-Options: nosniff` and, unless they are images you display, `Content-Disposition: attachment` (see [File storage](/application/file-storage)).
+> warning **Warning** `FileTypeValidator` checks the start of the file only. Unless you set `overrideMimeType: true`, which replaces `file.mimetype` with the detected type, `file.mimetype` and `file.originalname` still come from the client. A file can also be a valid image and valid HTML at once, so when you serve uploads, generate the file name yourself and send `X-Content-Type-Options: nosniff` (see [File storage](/application/file-storage)).
 
 > info **Hint** If the list of validators grows long, define the array in a separate file and import it as a named constant, such as `fileValidators`.
 
