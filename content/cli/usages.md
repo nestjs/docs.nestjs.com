@@ -220,6 +220,8 @@ $ nest build [name...] [options]
 | `--silent`              | Suppress informational compiler logs.                                                                                                                                                      |
 | `--preserveWatchOutput` | Keep outdated console output in watch mode instead of clearing the screen. (`tsc` watch mode only)                                                                                         |
 
+> info **Hint** With TypeScript 7.1 or newer installed, `nest build` with the `tsc` builder compiles through the native TypeScript compiler API (`typescript/sync`). That API does not run TypeScript transformers yet, so compiler plugins (`compilerOptions.plugins` in `nest-cli.json`), `paths` aliases in `tsconfig.json`, and `--watch` are not supported on this path. The `swc` builder with type checking and the `rspack`/`webpack` builders also still need the classic API. If you need any of these, install TypeScript 6, or keep it side by side with `"typescript": "npm:@typescript/typescript6@^6"`. TypeScript 7.0 ships no programmatic API, so the CLI asks you to install 7.1+ or 6.
+
 #### nest start
 
 Compiles and runs an application (or the default project in a workspace).
