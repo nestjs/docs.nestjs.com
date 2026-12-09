@@ -494,6 +494,14 @@ Similarly, you can access the server's underlying driver instance:
 const netServer = server.unwrap<Server>();
 ```
 
+If you only need to stop the transport listener (closing its port or connection) without running the application shutdown lifecycle hooks, for example in a hybrid application, call `getTransportServer()` on the microservice instance:
+
+```typescript
+await server.getTransportServer().close();
+```
+
+`getTransportServer()` returns Nest's transport server as an `ITransportServer` (from `@nestjs/common`, exposing `listen()` and `close()`), rather than the underlying driver returned by `unwrap()`.
+
 #### Handling timeouts
 
 In distributed systems, microservices are sometimes down or unavailable. To avoid waiting indefinitely, apply a timeout to your microservice calls with the [RxJS](https://rxjs.dev) `timeout` operator. If the microservice doesn't respond within the specified time, an error is thrown, which you can catch and handle appropriately.
