@@ -93,4 +93,24 @@ const microservice = app.connectMicroservice<MicroserviceOptions>(
 );
 ```
 
-> info **Hint** A connected microservice registers its message handlers as soon as `connectMicroservice()` is called. When you use `inheritAppConfig`, call `app.useGlobalPipes()`, `app.useGlobalGuards()`, and the other `useGlobal*()` methods **before** `connectMicroservice()`, otherwise the enhancers they register won't apply to the microservice's handlers.
+> info **Hint** By default, a connected microservice registers its message handlers as soon as `connectMicroservice()` is called. When you use `inheritAppConfig`, call `app.useGlobalPipes()`, `app.useGlobalGuards()`, and the other `useGlobal*()` methods **before** `connectMicroservice()`, or pass [`deferInitialization`](#deferring-initialization). Otherwise the enhancers they register won't apply to the microservice's handlers.
+
+#### Deferring initialization
+
+To register global enhancers or [pre-request hooks](/microservices/pre-request-hooks) directly on the `INestMicroservice` instance returned by `connectMicroservice()`, pass `deferInitialization: true` in its second argument. Nest then skips listener registration during `connectMicroservice()` and runs it when you call `app.startAllMicroservices()` (or `microservice.listen()`):
+
+```typescript
+const microservice = app.connectMicroservice<MicroserviceOptions>(
+  {
+    transport: Transport.TCP,
+  },
+  { deferInitialization: true },
+);
+
+microservice.useGlobalPipes(new ValidationPipe());
+await app.startAllMicroservices();
+```
+
+Without `deferInitialization: true`, calling `useGlobalPipes()`, `useGlobalGuards()`, `useGlobalInterceptors()`, `useGlobalFilters()`, or `registerPreRequestHook()` on the returned microservice logs a warning, and the enhancers or hooks won't apply to the microservice's handlers.
+
+You can also combine `deferInitialization: true` with `inheritAppConfig: true` if you register global enhancers on `app` after `connectMicroservice()` and before `startAllMicroservices()`.
