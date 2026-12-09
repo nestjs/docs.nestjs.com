@@ -417,6 +417,70 @@ The compiled module has several useful methods, as described in the following ta
 
 > info **Hint** Keep your e2e test files inside the `test` directory. Test files should have an `.e2e-spec` suffix.
 
+#### Testing a microservice
+
+To test message routing as well as the handler, start the microservice with `createNestMicroservice()` and send an actual request through its transport. Unlike calling the controller method directly, this exercises the mapping from the message pattern to the controller.
+
+This example uses the built-in TCP transport from `@nestjs/microservices`, so it doesn't need an external broker. Set the server port to `0` to let the operating system choose a free port, then read that port from the TCP server after `listen()` resolves.
+
+```typescript
+@@filename(math.e2e-spec)
+import { Controller } from '@nestjs/common';
+import {
+  ClientProxyFactory,
+  MessagePattern,
+  Transport,
+} from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import type { Server } from 'node:net';
+import { firstValueFrom, timeout } from 'rxjs';
+import { expect, it } from 'vitest';
+
+@Controller()
+class MathController {
+  @MessagePattern('sum')
+  sum(values: number[]) {
+    return values.reduce((total, value) => total + value, 0);
+  }
+}
+
+it('routes a TCP request to the sum handler', async () => {
+  const host = '127.0.0.1';
+  const moduleRef = await Test.createTestingModule({
+    controllers: [MathController],
+  }).compile();
+  const app = moduleRef.createNestMicroservice({
+    transport: Transport.TCP,
+    options: { host, port: 0 },
+  });
+
+  try {
+    await app.listen();
+    const address = app.unwrap<Server>().address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected the microservice to listen on a TCP port');
+    }
+
+    const client = ClientProxyFactory.create({
+      transport: Transport.TCP,
+      options: { host, port: address.port },
+    });
+    try {
+      const result = await firstValueFrom(
+        client.send<number>('sum', [2, 3]).pipe(timeout(2000)),
+      );
+      expect(result).toBe(5);
+    } finally {
+      await client.close();
+    }
+  } finally {
+    await app.close();
+  }
+});
+```
+
+For gRPC, use the same service definition on the test server and client and invoke the RPC through the gRPC client. See the [framework's gRPC integration tests](https://github.com/nestjs/nest/blob/master/integration/microservices/e2e/orders-grpc.spec.ts) for an example that calls a handler using `@grpc/grpc-js`.
+
 #### Asserting on logs
 
 To check what your code logs, pass a `CapturingLogger` (exported from `@nestjs/testing`) to `setLogger()`. It records every log call, from the framework and from every `Logger` instance, as structured data instead of printing it:
