@@ -413,7 +413,7 @@ export class OrdersRepository {
 }
 ```
 
-Every database driver in Node.js is asynchronous, so there's no sync and async variant to choose between, as there is with SQLAlchemy. A transaction is a callback, `this.db.transaction(async (tx) => ...)`, that commits when it resolves and rolls back when it throws. See [Drizzle transactions](/data/drizzle#drizzle-transactions).
+Most Node.js database drivers are asynchronous, so there's rarely a sync and async variant to choose between, as there is with SQLAlchemy. SQLite's `node:sqlite` and `better-sqlite3` are the exception: their queries block the event loop. A transaction is a callback, `this.db.transaction(async (tx) => ...)`, that commits when it resolves and rolls back when it throws. See [Drizzle transactions](/data/drizzle#drizzle-transactions).
 
 #### Background work and lifespan
 
@@ -533,7 +533,7 @@ The mappings above hold for structure. These are the differences that change how
 
 **Classes and modules, not functions.** A FastAPI application can stay a flat set of functions. Nest expects controllers and providers as classes, grouped into modules that list what they contain and what they export. It's more structure up front, and it's what keeps a large application navigable.
 
-**There's no thread pool for sync code.** FastAPI runs a `def` path operation in a thread pool, so blocking code doesn't stall the event loop. Node.js has no such escape: all of your code runs on the event loop, and CPU-heavy work, such as resizing an image or a long loop, stalls every request in the process. Move it to a [queue](/application/queues) or a worker thread. Waiting on I/O doesn't stall anything, since every driver is asynchronous.
+**There's no thread pool for sync code.** FastAPI runs a `def` path operation in a thread pool, so blocking code doesn't stall the event loop. Node.js has no such escape: all of your code runs on the event loop, and CPU-heavy work, such as resizing an image or a long loop, stalls every request in the process. Move it to a [queue](/application/queues) or a worker thread. Waiting on I/O doesn't stall anything, unless the driver is synchronous.
 
 **One process per core.** `uvicorn --workers 4` starts four processes. A Node.js process uses one core for your code too, so run several processes or containers behind the load balancer.
 
