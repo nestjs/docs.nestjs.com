@@ -551,6 +551,7 @@ $ npm i --save @nestjs/workflows
 
 ```typescript
 @@filename(app.module)
+import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { WorkflowsModule } from '@nestjs/workflows';
 import { WorkflowsCqrsModule } from '@nestjs/workflows/cqrs';
@@ -562,7 +563,7 @@ import { WorkflowsCqrsModule } from '@nestjs/workflows/cqrs';
 export class AppModule {}
 ```
 
-Until you register a store, `WorkflowsModule` keeps the workflows in memory. On PostgreSQL or MySQL, register the package's `PostgresWorkflowStore` or `MySqlWorkflowStore` as a provider, on the database client you already use, as [Keep workflows in your database](/reliability/workflows#keep-workflows-in-your-database) shows: the workflows then live in your database, and their starts and signals can join your transactions.
+Until you register a store, `WorkflowsModule` keeps the workflows in memory. With `NODE_ENV=production`, startup instead fails unless a store is registered or `allowInMemoryStorage: true` is set. On PostgreSQL or MySQL, register the package's `PostgresWorkflowStore` or `MySqlWorkflowStore` as a provider, on the database client you already use, as [Keep workflows in your database](/reliability/workflows#keep-workflows-in-your-database) shows: the workflows then live in your database, and their starts and signals can join your transactions.
 
 `@StartOn()` starts the workflow when an event is published, and `@SignalOn()` wakes the instance that waits for another one:
 
