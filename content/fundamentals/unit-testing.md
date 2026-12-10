@@ -432,9 +432,8 @@ import {
   Transport,
 } from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
-import type { Server } from 'node:net';
-import { firstValueFrom, timeout } from 'rxjs';
-import { expect, it } from 'vitest';
+import type { AddressInfo, Server } from 'node:net';
+import { firstValueFrom } from 'rxjs';
 
 @Controller()
 class MathController {
@@ -444,42 +443,27 @@ class MathController {
   }
 }
 
-it('routes a TCP request to the sum handler', async () => {
-  const host = '127.0.0.1';
+it('routes a TCP message to the sum handler', async () => {
   const moduleRef = await Test.createTestingModule({
     controllers: [MathController],
   }).compile();
   const app = moduleRef.createNestMicroservice({
     transport: Transport.TCP,
-    options: { host, port: 0 },
+    options: { port: 0 },
   });
+  await app.listen();
 
-  try {
-    await app.listen();
-    const address = app.unwrap<Server>().address();
-    if (!address || typeof address === 'string') {
-      throw new Error('Expected the microservice to listen on a TCP port');
-    }
+  const { port } = app.unwrap<Server>().address() as AddressInfo;
+  const client = ClientProxyFactory.create({
+    transport: Transport.TCP,
+    options: { port },
+  });
+  expect(await firstValueFrom(client.send('sum', [2, 3]))).toBe(5);
 
-    const client = ClientProxyFactory.create({
-      transport: Transport.TCP,
-      options: { host, port: address.port },
-    });
-    try {
-      const result = await firstValueFrom(
-        client.send<number>('sum', [2, 3]).pipe(timeout(2000)),
-      );
-      expect(result).toBe(5);
-    } finally {
-      await client.close();
-    }
-  } finally {
-    await app.close();
-  }
+  await client.close();
+  await app.close();
 });
 ```
-
-For gRPC, use the same service definition on the test server and client and invoke the RPC through the gRPC client. See the [framework's gRPC integration tests](https://github.com/nestjs/nest/blob/master/integration/microservices/e2e/orders-grpc.spec.ts) for an example that calls a handler using `@grpc/grpc-js`.
 
 #### Asserting on logs
 
