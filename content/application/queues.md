@@ -48,10 +48,11 @@ The `forRoot()` method registers a `bullmq` configuration object that all queues
 - `backendFactory: BullMQBackendFactory` - Factory function for pluggable backends (e.g., PostgreSQL). See [Pluggable backends](/application/queues#pluggable-backends-postgresql) for more information.
 - `prefix: string` - Prefix for all queue keys (defaults to `bull`).
 - `defaultJobOptions: DefaultJobOptions` - Default settings for new jobs. See [DefaultJobOptions](https://docs.bullmq.io/api/interfaces/v6.DefaultJobOptions.html) for more information. These don't take effect for jobs added through a `FlowProducer`; see [bullmq#1034](https://github.com/taskforcesh/bullmq/issues/1034) for an explanation.
+- `defaultWorkerOptions: Omit<WorkerOptions, 'connection'>` - Default settings for every worker, such as `lockDuration` or `drainDelay`. `connection` can't be set here, because workers inherit it from the queue. See [Worker options](/application/queues#worker-options) for more information.
 - `settings: AdvancedRepeatOptions` - Advanced settings for repeatable jobs. These should usually not be changed. See [AdvancedRepeatOptions](https://docs.bullmq.io/api/interfaces/v6.AdvancedRepeatOptions.html) for more information.
 - `extraOptions` - Extra options for module initialization. See [Manual registration](/application/queues#manual-registration).
 
-All options are optional. Apart from `extraOptions`, they are passed directly to the BullMQ `Queue` constructor. See the [QueueOptions API reference](https://docs.bullmq.io/api/interfaces/v6.QueueOptions.html) for the complete list.
+All options are optional. Apart from `extraOptions` and `defaultWorkerOptions`, they are passed directly to the BullMQ `Queue` constructor. See the [QueueOptions API reference](https://docs.bullmq.io/api/interfaces/v6.QueueOptions.html) for the complete list.
 
 To register a queue, import the `BullModule.registerQueue()` dynamic module, as follows:
 
@@ -305,6 +306,42 @@ export class AudioConsumer extends WorkerHost {
 ```
 
 This is covered in the [named processor](https://docs.bullmq.io/patterns/named-processor) section of the BullMQ documentation.
+
+#### Worker options
+
+Each consumer runs on its own BullMQ `Worker`. To configure it, pass worker options as the second argument of the `@Processor()` decorator. See [WorkerOptions](https://docs.bullmq.io/api/interfaces/v6.WorkerOptions.html) for the complete list.
+
+```typescript
+@Processor('audio', { concurrency: 5, lockDuration: 60000 })
+export class AudioConsumer extends WorkerHost {}
+```
+
+Decorator arguments are evaluated when the class is defined, so they can't come from injected providers such as `ConfigService`. To set worker options once for every consumer, or to load them asynchronously, pass `defaultWorkerOptions` to `forRoot()` or `registerQueue()`, or return it from the factory of `forRootAsync()` or `registerQueueAsync()`:
+
+```typescript
+BullModule.forRootAsync({
+  imports: [ConfigModule],
+  useFactory: async (configService: ConfigService) => ({
+    connection: {
+      host: configService.get('QUEUE_HOST'),
+      port: configService.get('QUEUE_PORT'),
+    },
+    defaultWorkerOptions: {
+      lockDuration: configService.get('QUEUE_LOCK_DURATION'),
+      drainDelay: 30,
+    },
+  }),
+  inject: [ConfigService],
+});
+```
+
+A worker's options are combined in this order, with later ones taking precedence:
+
+1. The settings it shares with its queue, such as `connection`, `prefix`, `telemetry`, and `skipVersionCheck`.
+2. `defaultWorkerOptions`. If both `forRoot()` and `registerQueue()` set it, the queue's object replaces the root one as a whole (keys aren't merged).
+3. The options passed to `@Processor()` or to a `processors` entry in `registerQueue()`.
+
+> info **Hint** `defaultWorkerOptions` applies only to workers. The `QueueEvents` instances behind [queue event listeners](/application/queues#event-listeners) don't use it.
 
 #### Request-scoped consumers
 
