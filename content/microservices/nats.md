@@ -108,6 +108,21 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule,
 });
 ```
 
+To override the server-wide queue group for an individual subject, pass a `queue` in the third argument to `@EventPattern()` or `@MessagePattern()`. Subjects without an override use the server-wide queue group, if one is configured.
+
+```typescript
+import { Controller } from '@nestjs/common';
+import { EventPattern, Payload, Transport } from '@nestjs/microservices';
+
+@Controller()
+export class CatsController {
+  @EventPattern('cats.created', Transport.NATS, { queue: 'cats_created_queue' })
+  handleCatCreated(@Payload() event: { id: string }) {
+    console.log(event.id);
+  }
+}
+```
+
 #### Context
 
 In more complex scenarios, you may need additional information about the incoming request. With the NATS transporter, you can access the `NatsContext` object.
