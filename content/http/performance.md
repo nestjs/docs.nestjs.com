@@ -253,7 +253,7 @@ Use the `@RouteConfig()` decorator to apply Fastify's [route config](https://fas
 @RouteConfig({ output: 'hello world' })
 @Get()
 index(@Req() req) {
-  return req.routeConfig.output;
+  return req.routeOptions.config.output;
 }
 ```
 
