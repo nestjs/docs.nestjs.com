@@ -1,6 +1,6 @@
 ### Choosing an APM
 
-There's no single best APM for every NestJS application: the right one depends on how much of your system is Nest, what you already run, and what you need to see besides the application itself. This chapter puts the tools people reach for side by side - [NestJS Observe](/observability/overview), OpenTelemetry, Sentry, Datadog, New Relic and Elastic APM - with the setup each one needs in a Nest application, what it can see of Nest once it's there, and when each one is the right call.
+There's no single best APM for every NestJS application: the right one depends on how much of your system is Nest, what you already run, and what you need to see besides the application itself. This chapter puts the tools people reach for side by side - [NestJS Observe](/observability/overview), OpenTelemetry, Sentry, Datadog, New Relic, Elastic APM and LogBrew - with the setup each one needs in a Nest application, what it can see of Nest once it's there, and when each one is the right call.
 
 #### The short answer
 
@@ -9,6 +9,7 @@ There's no single best APM for every NestJS application: the right one depends o
 - **Sentry** if errors across mobile apps, or backends in several languages, are the main concern, or you want session replay.
 - **Datadog or New Relic** if you want one platform for several languages and real infrastructure, and have the people to run it.
 - **Elastic APM** if you already run the Elastic Stack, or the data has to stay on infrastructure you control.
+- **LogBrew** if you want errors, logs, traces, metrics and MCP access for coding agents across services in several languages, via `@logbrew/nestjs` or OTLP.
 
 They aren't exclusive: NestJS Observe works on its own, or beside the OpenTelemetry or platform APM you already have (see [Using more than one](#using-more-than-one)).
 
@@ -145,6 +146,35 @@ $ node -r elastic-apm-node/start.js --experimental-loader=elastic-apm-node/loade
 **What it sees of Nest:** NestJS isn't in the agent's list of supported frameworks. It instruments the server underneath, so transactions are named after the route, and it records queries through `pg`, `mysql2`, `mongodb` and `ioredis`. Your controllers, services and repositories aren't spans unless you add them with the agent's API, and BullMQ and Bull aren't on its list. Elastic's own documentation now also suggests EDOT, its OpenTelemetry distribution for Node.js, which sees roughly what [OpenTelemetry](#opentelemetry) does.
 
 Pick it when you already run the Elastic Stack, or when the data has to stay on infrastructure you control.
+
+#### LogBrew
+
+[LogBrew](https://logbrew.co 'LogBrew') is a hosted observability platform for errors, logs, traces and metrics, with an MCP server for coding agents. It has a NestJS interceptor package (`@logbrew/nestjs`) and also accepts standard OTLP/HTTP at `https://api.logbrew.co`:
+
+```bash
+$ npm i @logbrew/sdk @logbrew/node @logbrew/nestjs
+```
+
+```typescript
+@@filename(main)
+import { NestFactory } from '@nestjs/core';
+import { LogBrewInterceptor } from '@logbrew/nestjs';
+import { AppModule } from './app.module.js';
+
+const app = await NestFactory.create(AppModule);
+app.useGlobalInterceptors(
+  new LogBrewInterceptor({
+    serverApiKey: process.env.LOGBREW_SERVER_API_KEY,
+  }),
+);
+await app.listen(3000);
+```
+
+No preload flag is needed, and the setup is the same for CommonJS and ES modules. You can also wire `createLogBrewNestLogger` into `app.useLogger()` so Nest logs share the active request trace, or export OpenTelemetry spans directly over OTLP/HTTP with the `x-logbrew-key` header (see the [LogBrew OpenTelemetry guide](https://docs.logbrew.co/guides/opentelemetry 'LogBrew OpenTelemetry guide')).
+
+**What it sees of Nest:** HTTP request spans with W3C `traceparent` propagation, unhandled 5xx errors with structured stack frames, optional `http.server.duration` metrics, and correlated Nest logger records. Add `@logbrew/bullmq` to propagate `traceparent` from HTTP requests into BullMQ queues and workers, `@logbrew/browser` for frontend errors and traces, or export spans over OTLP/HTTP from any OpenTelemetry instrumentation. See the [LogBrew NestJS guide](https://docs.logbrew.co/guides/nestjs 'LogBrew NestJS guide') and the [`@logbrew/nestjs` package](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-nestjs 'LogBrew NestJS SDK') for details.
+
+Pick it when you want one backend for errors, logs, traces, metrics and MCP access for coding agents across multiple languages with no collector to run.
 
 #### Side by side
 
