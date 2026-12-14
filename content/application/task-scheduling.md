@@ -263,7 +263,7 @@ The `getCronJob()` method returns the named cron job. The returned `CronJob` obj
 
 - `stop()` - stops a job that is scheduled to run.
 - `start()` - restarts a job that has been stopped.
-- `setTime(time: CronTime)` - stops a job, sets a new time for it, and then starts it.
+- `setTime(time: CronTime)` - updates the schedule and restarts the job only if it was already running. If the job was stopped, call `start()` to run it on the new schedule.
 - `lastDate()` - returns a JavaScript `Date` representing the last execution of the job, or `null` if it hasn't run yet.
 - `nextDate()` - returns a `DateTime` representation of the date when the next execution of the job is scheduled.
 - `nextDates(count: number)` - returns an array (of size `count`) of `DateTime` representations for the next set of dates that will trigger job execution. `count` defaults to 0, which returns an empty array.
