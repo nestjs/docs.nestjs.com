@@ -105,7 +105,7 @@ The second argument of the `createMicroservice()` method is an `options` object 
   </tr>
   <tr>
     <td><code>maxBufferSize</code></td>
-    <td>Maximum length of a single incoming packet, in characters (default: <code>16 * 1024 * 1024</code>). A packet declaring a greater length is rejected before any of it is buffered, and the connection is dropped. Starting with NestJS v12.5, it applies to each packet, and its default was lowered from <code>128 * 1024 * 1024</code>. A client applies its own <code>maxBufferSize</code> to the replies it receives</td>
+    <td>Maximum length of a single packet, in characters (default: <code>16 * 1024 * 1024</code>). A packet declaring a greater length is rejected before any of it is buffered, and the connection is dropped. Starting with NestJS v12.5, it applies to each packet, and its default was lowered from <code>128 * 1024 * 1024</code>. A client applies its own <code>maxBufferSize</code> to the replies it receives. Starting with NestJS v12.7, it also applies to the packets sent: a longer one fails its own request, reply, or event, so raise the limit on both ends</td>
   </tr>
   <tr>
     <td><code>incompleteMessageTimeout</code></td>
@@ -125,7 +125,7 @@ The second argument of the `createMicroservice()` method is an `options` object 
   </tr>
   <tr>
     <td><code>maxConcurrentMessages</code></td>
-    <td>How many messages of a single peer may be handled at the same time. A message counts until its handler, and the stream it returned, have settled. Later messages wait, and once more than <code>maxBufferSize</code> characters are waiting, reading from the peer is suspended. If none of the pending messages settles for <code>drainTimeout</code> after that, the connection is dropped. Set to <code>0</code> to disable (default: <code>1000</code>)</td>
+    <td>How many messages of a single peer may be handled at the same time. A message counts until its handler, and the stream it returned, have settled. Later messages wait, and once more than <code>maxBufferSize</code> characters are waiting, reading from the peer is suspended. If messages are waiting and none of the pending ones settles for <code>drainTimeout</code>, the connection is dropped. Set to <code>0</code> to disable (default: <code>1000</code>)</td>
   </tr>
   <tr>
     <td><code>gracefulShutdown</code></td>
@@ -138,6 +138,8 @@ The second argument of the `createMicroservice()` method is an `options` object 
 </table>
 
 A `maxBufferSize`, `incompleteMessageTimeout`, `messageReceiveTimeout`, `maxSendBufferSize`, `drainTimeout` or `maxConcurrentMessages` that isn't a number, such as the `NaN` that `Number()` makes of an unset environment variable, gets its default.
+
+> info **Hint** Unsubscribing from a response doesn't end its stream on the server, where it keeps counting toward `maxConcurrentMessages`. If many callers share a client for a pattern whose stream never ends, raise the limit or give that pattern a client of its own.
 
 #### Message and Event Patterns
 

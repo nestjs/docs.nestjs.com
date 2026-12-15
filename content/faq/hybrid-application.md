@@ -114,3 +114,7 @@ await app.startAllMicroservices();
 Without `deferInitialization: true`, calling `useGlobalPipes()`, `useGlobalGuards()`, `useGlobalInterceptors()`, `useGlobalFilters()`, or `registerPreRequestHook()` on the returned microservice logs a warning, and the enhancers or hooks won't apply to the microservice's handlers.
 
 You can also combine `deferInitialization: true` with `inheritAppConfig: true` if you register global enhancers on `app` after `connectMicroservice()` and before `startAllMicroservices()`.
+
+#### Shutdown
+
+Starting with NestJS v12.7, `app.close()` closes the connected microservices at the same time as the HTTP server, without waiting for the HTTP server to finish its open requests. A request that is still running and sends a message to one of the application's own microservices no longer gets a reply. To close open HTTP connections right away as well, set [`forceCloseConnections`](/faq/keep-alive-connections).

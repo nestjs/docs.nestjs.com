@@ -56,6 +56,8 @@ export class CommonService {
 
 > warning **Warning** A class with a `forwardRef()` constructor dependency isn't injected as the object its constructor ran on. Nest injects a placeholder created before the constructor ran, and copies the properties the constructor set onto it. As a result, the class can't use `#private` fields, and `this` captured in its constructor (for example, in an event listener or a timer) refers to an object the rest of the application never receives. This applies even when `forwardRef()` is only used to work around the order of imports. Circular dependencies come with quirks like this one and are a bad practice in general, so restructure your code to remove the cycle whenever you can.
 
+> warning **Warning** With request-scoped and [durable](/fundamentals/injection-scopes#durable-providers) providers, don't read a class that has a `forwardRef()` dependency in the constructor of a class that injects it. Its own constructor may not have run yet, so a value copied from it there can be `undefined`, and a durable provider keeps that copy for later requests. Read the value when you need it instead.
+
 #### ModuleRef class alternative
 
 An alternative to `forwardRef()` is to refactor your code and use the `ModuleRef` class to retrieve a provider on one side of the (otherwise) circular relationship. Learn more about the `ModuleRef` utility class in the [module reference](/fundamentals/module-ref) chapter.
