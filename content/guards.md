@@ -141,6 +141,8 @@ export class AppModule {}
 
 > info **Hint** You can register the `APP_GUARD` token multiple times (in the same or different modules); every registered guard runs for each request, in registration order. `APP_GUARD` (like the other `APP_*` tokens) is a pseudo-provider that the framework consumes during bootstrap: it cannot be retrieved later with `app.get()` or injected elsewhere.
 
+> info **Hint** Request-scoped and transient guards registered with `APP_GUARD` (and other enhancers registered with the `APP_*` tokens) apply to controllers, gateways, and resolvers. Handlers that an integration finds on other providers, such as queue consumers, only get the default-scoped ones.
+
 #### Setting roles per handler
 
 Our `RolesGuard` works, but it isn't very smart yet: it doesn't take advantage of the most important guard feature, the [execution context](/fundamentals/execution-context). It doesn't know about roles, or which roles are allowed for each handler. The `CatsController`, for example, could have different permission schemes for different routes. Some routes might be available only to admin users, while others are open to everyone. How can we match roles to routes in a flexible and reusable way?

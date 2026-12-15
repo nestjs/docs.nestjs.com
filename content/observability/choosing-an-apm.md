@@ -4,9 +4,9 @@ There's no single best APM for every NestJS application: the right one depends o
 
 #### The short answer
 
-- **NestJS Observe** for the NestJS services in your system, whether that's all of your backend or part of it: traces in your own vocabulary (`OrdersService.create`, not `express.middleware`) without running anything, a verdict on every deploy, and overhead measured in microseconds, joined through OpenTelemetry to the traces of services written in other languages.
+- **NestJS Observe** for the NestJS services in your system, whether that's all of your backend or part of it, and the web frontends that call them: traces in your own vocabulary (`OrdersService.create`, not `express.middleware`) without running anything, from a page into the Nest requests it caused, a verdict on every deploy, and overhead measured in microseconds, joined through OpenTelemetry to the traces of services written in other languages.
 - **OpenTelemetry** for the services that aren't Nest, or if you want one vendor-neutral standard across every service, Nest ones included.
-- **Sentry** if errors across a web or mobile frontend and a backend are the main concern.
+- **Sentry** if errors across mobile apps, or backends in several languages, are the main concern, or you want session replay.
 - **Datadog or New Relic** if you want one platform for several languages and real infrastructure, and have the people to run it.
 - **Elastic APM** if you already run the Elastic Stack, or the data has to stay on infrastructure you control.
 
@@ -44,7 +44,9 @@ It prints a code that you approve in the dashboard (signing up first if you need
 
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/traces.webp" alt="A trace in NestJS Observe, with every provider method as a span" /></figure>
 
-**Where it's narrower than the rest:** it instruments NestJS on Node.js only. Services in other languages share its traces through OpenTelemetry (see [Using more than one](#using-more-than-one)), but their spans stay in your OpenTelemetry backend, since Observe doesn't ingest OTLP. It's hosted only, and it doesn't monitor infrastructure beyond each Node.js process's own runtime. Driver-level query detail covers `pg`, `mysql2`, `mssql` and `mongodb`; Redis and Kafka clients show up as spans when they're registered as Nest providers (the usual setup), and cloud SDK calls show up as the HTTP requests they make. It needs `@nestjs/core` 11.1.4 or later and Node.js 20.19 or later, on Express, Fastify, or (on Nest 12) the Node adapter.
+**On the web frontend:** a browser SDK, `@nestjs/observe-browser`, records page views with their Web Vitals, JavaScript errors resolved through your source maps, and the page's calls to your API. Those calls carry the page view's trace id, so the page and the Nest requests it caused are one trace, down to each provider method. It has adapters for Angular, React, Next.js and Vue - see [Frontend monitoring](https://www.observe.nestjs.com/documentation/frontend?ref=docs-choosing-an-apm 'NestJS Observe frontend monitoring').
+
+**Where it's narrower than the rest:** on the backend, it instruments NestJS on Node.js only. Services in other languages share its traces through OpenTelemetry (see [Using more than one](#using-more-than-one)), but their spans stay in your OpenTelemetry backend, since Observe doesn't ingest OTLP. On the frontend, it covers web pages: there's no mobile SDK and no session replay. It's hosted only, and it doesn't monitor infrastructure beyond each Node.js process's own runtime. Driver-level query detail covers `pg`, `mysql2`, `mssql` and `mongodb`; Redis and Kafka clients show up as spans when they're registered as Nest providers (the usual setup), and cloud SDK calls show up as the HTTP requests they make. It needs `@nestjs/core` 11.1.4 or later and Node.js 20.19 or later, on Express, Fastify, or (on Nest 12) the Node adapter.
 
 Pick it for your NestJS services, all of your backend or some of it, when the question you keep asking is which of your own classes is slow, or what the last deploy changed. [Start on the Free plan](https://www.observe.nestjs.com/?ref=docs-choosing-an-apm 'NestJS Observe') with no payment details, or open the [live demo](https://www.observe-demo.nestjs.com/dashboard?ref=docs-choosing-an-apm 'NestJS Observe live demo') to see the dashboard over a busy service's data with no signup.
 
@@ -82,7 +84,7 @@ Then add `SentryModule.forRoot()` from `@sentry/nestjs/setup` to your root modul
 
 **What it sees of Nest:** more than any of the generic agents. Sentry's SDK creates spans for Nest's request pipeline - middleware, guards, pipes, interceptors, filters and route handlers, as long as they're `@Injectable()` - on top of HTTP and the common database drivers. Your service layer is still yours to instrument.
 
-Pick it when errors are the main concern, especially across a web or mobile frontend and a backend. Sentry can also be self-hosted.
+Pick it when errors are the main concern across mobile apps or backends in several languages, or when you want session replay. Sentry can also be self-hosted.
 
 #### Datadog
 
@@ -156,6 +158,7 @@ Pick it when you already run the Elastic Stack, or when the data has to stay on 
 | Something to run besides the app           | Nothing                                                    | Nothing (or self-host)                                          | Datadog Agent                                   | Nothing                                        | APM Server, Elasticsearch, Kibana (or Elastic Cloud)              |
 | Self-hostable                              | No                                                         | Yes                                                             | No                                              | No                                             | Yes                                                               |
 | Languages                                  | NestJS; other languages share its traces via OpenTelemetry | Many                                                            | Many                                            | Many                                           | Many                                                              |
+| Web frontends                              | Browser SDK, one trace from the page into Nest             | Yes, with session replay                                        | Yes                                             | Yes                                            | Yes (RUM agent)                                                   |
 | Infrastructure monitoring                  | No                                                         | No                                                              | Yes                                             | Yes                                            | Yes                                                               |
 | Overhead per request (third-party method)  | 7-20 µs                                                    | 45 µs                                                           | 130 µs                                          | 200 µs                                         | Not measured there                                                |
 
@@ -164,7 +167,8 @@ This chapter quotes no prices: per-host, per-seat, per-gigabyte and per-event mo
 #### How to choose
 
 - **Already running Elastic, Datadog or New Relic for other services?** Add the Nest application to it, and know that you'll see the router and the drivers, not your providers. If that's not enough, NestJS Observe can sit next to it for the application layer.
-- **Mainly worried about errors, especially on a frontend too?** Sentry.
+- **Mainly worried about errors across mobile apps or several languages, or want session replay?** Sentry.
+- **A web frontend calling a Nest API, and you want one trace from the page to the provider method?** NestJS Observe, with its browser SDK on the frontend.
 - **Several languages in the request path that have to share one trace?** OpenTelemetry on the services that aren't Nest, and NestJS Observe on the ones that are: with `openTelemetry` and `otlp`, the Nest services join the same traces and export their spans, down to each provider method, to your OpenTelemetry backend, which shows the whole trace. A platform APM covers every service in one product, but sees the Nest services' router and drivers, not their providers.
 - **Data has to stay on your own infrastructure?** Elastic, self-hosted Sentry, or OpenTelemetry with a backend you run.
 - **A NestJS backend, no tracing today, and nobody has had the week to set it up?** That's the case NestJS Observe was built for: the setup above is the whole setup, and the Free plan is enough to see your first deploy's verdict. [Start here](https://www.observe.nestjs.com/?ref=docs-choosing-an-apm 'NestJS Observe').
@@ -173,4 +177,4 @@ This chapter quotes no prices: per-host, per-seat, per-gigabyte and per-event mo
 
 - **NestJS Observe beside OpenTelemetry:** with the SDK's `openTelemetry` option, a Nest service reads and sends W3C `traceparent` and joins the traces your other services share, and with `otlp` it also exports its spans - down to each provider method - to your OpenTelemetry backend. See [Running beside OpenTelemetry](/observability/opentelemetry#running-beside-opentelemetry).
 - **NestJS Observe beside Datadog or New Relic:** keep the platform for infrastructure and your other services, turn on `openTelemetry`, and point `otlp` at the platform's OTLP endpoint, so the Nest service's provider spans land in its traces too.
-- **NestJS Observe beside Sentry:** keep Sentry on the frontend and add NestJS Observe to the Nest backend.
+- **NestJS Observe beside Sentry:** keep Sentry for what NestJS Observe doesn't cover - mobile apps, session replay, backends in other languages - and add NestJS Observe to the Nest backend.

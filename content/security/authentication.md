@@ -26,7 +26,10 @@ These are the endpoints you'll build, and the section that adds each one:
 | `POST /auth/token`, `POST /auth/token/refresh` | [Issue tokens to the mobile app](/security/authentication#issue-tokens-to-the-mobile-app) |
 | `POST /auth/mfa/enroll`, `POST /auth/mfa/replace`, `POST /auth/mfa/confirm`, `POST /auth/mfa/verify`, `PATCH /me/email` | [Add two-factor authentication](/security/authentication#add-two-factor-authentication) |
 | `GET /auth/oidc/google/login`, `GET /auth/oidc/google/callback` | [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google) |
+| `POST /auth/passkeys/registration/options`, `POST /auth/passkeys/registration`, `POST /auth/passkeys/authentication/options`, `POST /auth/passkeys/authentication`, `GET /auth/passkeys`, `DELETE /auth/passkeys/:id` | [Add passkey sign-in](/security/authentication#add-passkey-sign-in) |
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
+| `POST /auth/magic-link/code`, `POST /auth/token/code` | [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) |
+| `POST /auth/magic-link/hand-off`, `POST /auth/token/handoff` | [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
 
@@ -1631,6 +1634,298 @@ Identities are linked by (provider, subject), and the provider is the name, so e
 - **Their provider vouches for whatever address it likes.** It can mark any address as verified, including the address of another customer's user. The resolver above links accounts by verified email. With providers your customers control, link by email only to that customer's own accounts, or not at all.
 - **The issuer is user input.** The package fetches the discovery document, the keys and the tokens from the URLs the configuration names, and nothing keeps those requests off your own network. Check an issuer a customer enters against the providers you support before you store it.
 
+#### Add passkey sign-in
+
+A passkey signs a customer in with their device's fingerprint, face or PIN, with no password to remember or to phish: the browser only uses a passkey on the site it was made for. The package implements WebAuthn on Node.js built-ins. `PasskeyService` makes the options the browser needs and checks what the browser returns; your routes pass the two along.
+
+Enable passkeys with the site they belong to:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    passkey: {
+      // The site's domain: passkeys work on it and on its subdomains.
+      rpId: 'example.com',
+      // The name the device shows when it asks for the fingerprint.
+      rpName: 'Cat Store',
+      // The pages that may register passkeys and sign in with them.
+      origins: [process.env.APP_URL!],
+    },
+  }),
+}),
+```
+
+A customer adds a passkey while signed in, and signs in with it later. Each of the two takes a pair of routes: one returns options with a fresh challenge, and one receives what the device signed.
+
+```typescript
+@@filename(src/auth/passkey.controller)
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  CurrentUser,
+  PasskeyService,
+  Public,
+  type PasskeyAuthenticationResponse,
+  type PasskeyRegistrationResponse,
+} from '@nestjs/authentication';
+import type { User } from '../users/user.js';
+
+@Controller('auth/passkeys')
+export class PasskeyController {
+  constructor(private readonly passkeyService: PasskeyService) {}
+
+  // A signed-in customer adds a passkey to their account.
+  @Post('registration/options')
+  @HttpCode(200)
+  registrationOptions(@CurrentUser() user: User) {
+    return this.passkeyService.registrationOptions({ id: user.id, name: user.email });
+  }
+
+  // A registration the service refuses throws PasskeyError, which the module answers with a 401.
+  @Post('registration')
+  async register(@CurrentUser() user: User, @Body() body: PasskeyRegistrationResponse) {
+    const passkey = await this.passkeyService.verifyRegistration(user.id, body);
+    return { id: passkey.id, createdAt: passkey.createdAt };
+  }
+
+  @Get()
+  async list(@CurrentUser() user: User) {
+    const passkeys = await this.passkeyService.listPasskeys(user.id);
+    return passkeys.map(({ id, createdAt, lastUsedAt }) => ({ id, createdAt, lastUsedAt }));
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: User, @Param('id') id: string) {
+    await this.passkeyService.removePasskey(user.id, id);
+  }
+
+  // Anyone can ask to sign in: the browser offers the passkeys it holds for the site.
+  @Public()
+  @Post('authentication/options')
+  @HttpCode(200)
+  authenticationOptions() {
+    return this.passkeyService.authenticationOptions();
+  }
+
+  @Public()
+  @Post('authentication')
+  @HttpCode(200)
+  async authenticate(@Body() body: PasskeyAuthenticationResponse) {
+    const result = await this.passkeyService.authenticate(body);
+    if (!result) {
+      throw new UnauthorizedException('Passkey refused');
+    }
+    return { mfaRequired: result.session.mfa === 'pending' };
+  }
+}
+```
+
+Register the controller:
+
+```typescript
+@@filename(src/auth/auth.module)
+controllers: [
+  // ...
+  OidcController,
+  PasskeyController,
+],
+```
+
+The options and the answers travel as JSON, in the shape browsers read and write themselves. The web app needs no library:
+
+```typescript
+@@filename(passkeys)
+const post = (path: string, body?: unknown) =>
+  fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  }).then((res) => res.json());
+
+// "Add a passkey", for a signed-in customer.
+export async function addPasskey() {
+  const options = await post('/auth/passkeys/registration/options');
+  const credential = await navigator.credentials.create({
+    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+  });
+  return post('/auth/passkeys/registration', (credential as PublicKeyCredential).toJSON());
+}
+
+// "Sign in with a passkey".
+export async function signInWithPasskey() {
+  const options = await post('/auth/passkeys/authentication/options');
+  const assertion = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+  });
+  return post('/auth/passkeys/authentication', (assertion as PublicKeyCredential).toJSON());
+}
+```
+
+- **Registration** asks the device for a discoverable credential, so signing in later needs no email address first. `registrationOptions()` lists the customer's existing passkeys as excluded, so a device that already holds one says so instead of adding a second. `verifyRegistration()` checks the challenge, the origin and the site, accepts ES256, RS256 and EdDSA keys, and saves the passkey for the user you pass, which must be the user the options were made for. It asks for no attestation: the store learns nothing about the make of the device.
+- **Signing in** goes through `SignInService`, as every other first factor does, with `passkey` as the `method` of the `sign-in` event. A customer with an authenticator app still gets a pending session: a passkey doesn't skip [two-factor authentication](/security/authentication#add-two-factor-authentication).
+- **Each challenge works once**, for 5 minutes (the `timeout` option). The service takes it from the store in one step before it checks anything else, so the same answer sent twice is refused the second time.
+- **The device must verify the customer**, with a fingerprint, a face or a PIN: `userVerification` defaults to `'required'`, and an answer without it is refused. With `'preferred'`, a device that only checked that someone was present is accepted too, and the passkey alone no longer proves who used it.
+- **A sign-in works only in the browser that asked for its options.** `authenticationOptions()` sets a transaction cookie, `__Host-passkey_tx`, and refuses a request posted from another site's page with a 403, as a sign-in does. Without the cookie, `authenticate()` refuses the answer before the challenge is used. With `bindToBrowser: false` there is no cookie, for a caller outside HTTP.
+- **One answer for every refusal.** `authenticate()` returns `null` for an unknown passkey, a wrong signature, a used or expired challenge and the rest, and only the `passkey-refused` event says which it was, in its `reason`.
+- **Passkeys synced between devices report a signature counter of 0**, and a counter that stays 0 is accepted. A counter that an authenticator does keep must go up with every sign-in, or the answer is refused as a possible copy.
+
+Signing in with a passkey skips your own sign-in code, so nothing has checked whether the account may still sign in. To refuse a closed or suspended account, register a `PasskeyHandler`. It is optional, and `authenticate()` asks it before it signs the user in:
+
+```typescript
+@@filename(src/auth/passkey-accounts)
+import { Injectable } from '@nestjs/common';
+import { AuthenticationRegistry, PasskeyHandler } from '@nestjs/authentication';
+import { UsersRepository } from '../users/users.repository.js';
+
+@Injectable()
+export class PasskeyAccounts extends PasskeyHandler {
+  constructor(
+    private readonly usersRepository: UsersRepository,
+    registry: AuthenticationRegistry,
+  ) {
+    super();
+    registry.registerHandler('passkey', this);
+  }
+
+  // Return null to refuse: an account that was closed since the passkey was added.
+  resolveUser(userId: string) {
+    return this.usersRepository.findById(userId);
+  }
+}
+```
+
+Add it to the providers of `AuthModule`. A refusal is a `passkey-refused` event with `refused` as its reason.
+
+A passkey can also confirm that the signed-in customer is the one at the keyboard, before something sensitive, without starting a session. Pass the customer's id to both calls: `authenticationOptions({{ '{' }} userId {{ '}' }})` offers only their passkeys, and `verifyAuthentication()` refuses a passkey of anyone else:
+
+```typescript
+@Post('confirm')
+@HttpCode(200)
+async confirm(@CurrentUser() user: User, @Body() body: PasskeyAuthenticationResponse) {
+  const proof = await this.passkeyService.verifyAuthentication(body, { userId: user.id });
+  if (!proof) {
+    throw new UnauthorizedException('Passkey refused');
+  }
+  // proof.userVerified says whether the device checked the customer, not only that someone was there.
+}
+```
+
+Passkeys and their challenges live in memory until you give them a store, like everything else on this page. They are kept by the `passkeys` contract, which only applications that configure `passkey` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add two tables to its schema:
+
+```typescript
+@@filename(src/database/schema)
+import { bigint } from 'drizzle-orm/pg-core';
+// ...
+export const passkeys = pgTable(
+  'passkeys',
+  {
+    // The credential id the device chose: unique across users.
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    // Random, and the same for all of a user's passkeys.
+    userHandle: text('user_handle').notNull(),
+    publicKey: text('public_key').notNull(),
+    algorithm: text('algorithm', { enum: ['ES256', 'RS256', 'EdDSA'] }).notNull(),
+    // An unsigned 32-bit counter doesn't fit an `integer`.
+    counter: bigint('counter', { mode: 'number' }).notNull(),
+    transports: text('transports').array(),
+    createdAt: at('created_at').notNull(),
+    lastUsedAt: at('last_used_at'),
+  },
+  (table) => [index('passkeys_user_id_idx').on(table.userId)],
+);
+
+export const passkeyChallenges = pgTable(
+  'passkey_challenges',
+  {
+    id: text('id').primaryKey(),
+    type: text('type', { enum: ['registration', 'authentication'] }).notNull(),
+    userId: text('user_id'),
+    userHandle: text('user_handle'),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [index('passkey_challenges_expires_at_idx').on(table.expiresAt)],
+);
+```
+
+Then implement `PasskeyStore` in the store, and register it as `passkeys` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { and, eq, lt } from 'drizzle-orm';
+import { type PasskeyChallengeRecord, type PasskeyRecord, type PasskeyStore } from '@nestjs/authentication';
+import { passkeyChallenges, passkeys } from '../database/schema.js';
+// ...
+export class DrizzleAuthenticationStore
+  implements SessionStore, RefreshTokenStore, MfaStore, MagicLinkStore, OidcStateStore, EmailTokenStore, PasskeyStore
+{
+  constructor(/* ... */) {
+    storage.registerSource({
+      // ...
+      passkeys: this,
+    });
+  }
+
+  async savePasskeyChallenge(record: PasskeyChallengeRecord): Promise<void> {
+    await this.db.insert(passkeyChallenges).values(record);
+    await this.trim(passkeyChallenges, record.createdAt);
+  }
+
+  async consumePasskeyChallenge(id: string): Promise<PasskeyChallengeRecord | undefined> {
+    // DELETE ... RETURNING: of two answers to the same challenge, one gets the row.
+    const [row] = await this.db.delete(passkeyChallenges).where(eq(passkeyChallenges.id, id)).returning();
+    return row && withoutNulls(row);
+  }
+
+  async savePasskey(record: PasskeyRecord): Promise<void> {
+    // The primary key rejects a credential id that is taken.
+    await this.db.insert(passkeys).values(record);
+  }
+
+  async getPasskey(id: string): Promise<PasskeyRecord | undefined> {
+    const [row] = await this.db.select().from(passkeys).where(eq(passkeys.id, id));
+    return row && (withoutNulls(row) as PasskeyRecord);
+  }
+
+  async listUserPasskeys(userId: string): Promise<PasskeyRecord[]> {
+    const rows = await this.db.select().from(passkeys).where(eq(passkeys.userId, userId)).orderBy(passkeys.createdAt);
+    return rows.map((row) => withoutNulls(row) as PasskeyRecord);
+  }
+
+  async touchPasskey(id: string, counter: number, usedAt: Date): Promise<boolean> {
+    // One conditional write: the counter must go up, or both be 0 (a synced passkey).
+    const written = await this.db
+      .update(passkeys)
+      .set({ counter, lastUsedAt: usedAt })
+      .where(and(eq(passkeys.id, id), counter === 0 ? eq(passkeys.counter, 0) : lt(passkeys.counter, counter)))
+      .returning({ id: passkeys.id });
+    return written.length > 0;
+  }
+
+  async deletePasskey(id: string, userId: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(passkeys)
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, userId)))
+      .returning({ id: passkeys.id });
+    return deleted.length > 0;
+  }
+}
+```
+
+Add `typeof passkeyChallenges` to the tables `trim()` accepts, so challenges nobody answered are dropped like expired links. Two of the methods are what keep a passkey from being replayed, and each is a single statement: `consumePasskeyChallenge()` hands a challenge out once, and `touchPasskey()` writes a counter only when it goes up, so of two answers with counters 6 and 5, the lower one loses whichever arrives first. With TypeORM, the first is a `DELETE ... RETURNING` like `consumeMagicLink()`, and the second an `update()` with the same condition in its `where`, counting the affected rows.
+
+The contract suite checks the `passkeys` contract only when you list it, so a store written before passkeys still passes. Return the store as `passkeys` from `emptyStore()`, add the two tables to what it truncates, and name the contract:
+
+```typescript
+@@filename(test/drizzle-authentication.store.e2e-spec)
+for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: ['passkeys'], concurrent: true, maxPending: 3 })) {
+  it(c.name, c.run);
+}
+```
+
 #### Add magic-link sign-in
 
 A magic link signs a customer in from their inbox, without a password. The package creates and checks the links; delivering them is up to you, through a `MagicLinkHandler`. The store emails them like the verification links, with a template and a mail class of their own:
@@ -1778,6 +2073,412 @@ controllers: [
   MagicLinkController,
 ],
 ```
+
+#### Add a sign-in code to the magic-link email
+
+A link only helps a customer who can open it where they asked for it. A short code that they type on the screen where they started covers the rest: mail read on the phone for a sign-in begun on the laptop, the mobile app, and an API that has no page for a link to open. With `code` set, each magic-link email carries both:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    magicLink: { url: `${process.env.APP_URL}/sign-in/magic`, code: true },
+  }),
+}),
+```
+
+The handler's `send()` now gets the code with the link. Give it a template of its own, and choose the template by whether there is a code: an address that already has three codes waiting gets the link alone (see below).
+
+```html
+@@filename(src/mail/templates/magic-link-code.html)
+<p>Your sign-in code is <strong>{{ '{' }}{{ '{' }} code {{ '}' }}{{ '}' }}</strong>.</p>
+<p>Or <a href="{{ '{' }}{{ '{' }} url {{ '}' }}{{ '}' }}">sign in with this link</a>.</p>
+<p>Both work once, for 15 minutes. If you didn't ask for them, ignore this email.</p>
+```
+
+```typescript
+@@filename(src/auth/magic-link.mailer)
+@Injectable()
+export class MagicLinkMail implements Mailable<MagicLink> {
+  render({ url, code }: MagicLink) {
+    return {
+      subject: code ? `${code} is your sign-in code` : 'Your sign-in link',
+      template: code ? 'magic-link-code' : 'magic-link',
+      context: { url, code },
+    };
+  }
+}
+```
+
+The web app shows a field for the code after it asked for the email, and posts what the customer types, with the address they asked with:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class SignInCodeDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  code: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const signInCodeSchema = z.object({ email: z.email(), code: z.string() });
+export type SignInCodeDto = z.infer<typeof signInCodeSchema>;
+```
+
+```typescript
+@@filename(src/auth/magic-link.controller)
+// The code from the email, typed in the browser that asked for it.
+@Post('code')
+@HttpCode(200)
+async code(@Body() body: SignInCodeDto) {
+  const result = await this.magicLinkService.consumeCode(body.email, body.code);
+  if (!result) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return { redirectTo: result.redirectTo ?? '/', mfaRequired: result.session.mfa === 'pending' };
+}
+```
+
+`consumeCode()` answers as `consume()` does: a session through `SignInService`, so two-factor authentication still applies, or `null`, with a `magic-link-refused` event that says why. The differences come from a code being short:
+
+- **One email signs in once.** The code and the link spend each other: whichever is used first, the other stops working, and a code and a link that arrive at the same moment sign in once.
+- **A code takes five guesses**, right or wrong, counted before each one is checked, so a burst of parallel guesses gets five checks and no more. After that the code is refused as `locked`, while the link in the same email still works. Spaces and hyphens in what the customer types are ignored, and something that couldn't be a code isn't counted.
+- **An address has at most three codes waiting.** Each new code is five more guesses, so past three, `create()` sends the link alone until a code expires or signs in. A code that used up its guesses keeps its place until it expires. With the defaults, that is 15 guesses at a six-digit code per 15 minutes for one address. `code` also takes an object, `{{ '{' }} length, maxAttempts, maxPerEmail {{ '}' }}`, to change the three numbers.
+- **A code works only in the browser that asked for it**, like its link: `consumeCode()` reads the same transaction cookie, and without it throws the `MagicLinkError` that the module answers with `not_this_browser`. That stops a code someone read over the customer's shoulder or talked them into reading out. It doesn't stop guessing: anyone can ask for a code for someone else's address and guess from their own browser, which is what the two limits above are for.
+- **The throttler adds limits of its own.** With [Rate-limit sign-in](/security/authentication#rate-limit-sign-in) in place, the request route takes 3 requests per 15 minutes for one address from one IP address, and the routes that check a code fall under the `account` limit, like every route whose body names an `email`: 5 requests per 15 minutes. Those slow one client down. The package's two limits hold whatever the IP address. From many IP addresses, someone can still keep a customer's address at three waiting codes, and the customer's email then carries the link alone.
+
+The mobile app has no cookie session to put the customer in. It exchanges the code for tokens instead, and sends the second factor in the same request:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class CodeTokenRequestDto extends SignInCodeDto {
+  @IsOptional()
+  @IsString()
+  totp?: string;
+
+  @IsOptional()
+  @IsString()
+  recoveryCode?: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const codeTokenRequestSchema = signInCodeSchema.extend({
+  totp: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+export type CodeTokenRequestDto = z.infer<typeof codeTokenRequestSchema>;
+```
+
+```typescript
+@@filename(src/auth/tokens.controller)
+import { MagicLinkService, TokenService } from '@nestjs/authentication';
+// ...
+constructor(
+  // ...
+  private readonly magicLinkService: MagicLinkService,
+) {}
+
+// The mobile app: the code from the email, and the customer's second factor if they have one.
+@Post('code')
+@HttpCode(200)
+async code(@Body() body: CodeTokenRequestDto) {
+  const tokens = await this.magicLinkService.exchangeCode(body.email, body.code, {
+    secondFactor: { code: body.totp, recoveryCode: body.recoveryCode },
+  });
+  if (!tokens) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return tokens;
+}
+```
+
+- `exchangeCode()` is `TokenService.issue()` with the emailed code as the first factor, and `email-code` as the `method` of the `sign-in` event. For a customer with an authenticator, a request without `totp` gets the same 401 with `mfa_required` as the [password route](/security/authentication#add-two-factor-authentication), and the app asks for the code from the authenticator and sends the request again.
+- **The emailed code is spent only when tokens are issued**, so it is still good for that second request. Each request counts as one of its five guesses, though, including the one that only lacked the second factor.
+- **The app sends the transaction cookie back**, which the request route set when the app asked for the email. An HTTP client that keeps cookies does this on its own; one that doesn't can send the `Set-Cookie` value it received as its `Cookie` header. An application whose clients can't do either sets `bindToBrowser: false`, which also lets links open on another device.
+
+Codes live in memory until they have a store, kept by the `magicLinkCodes` contract, which only applications that set `code` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add a table:
+
+```typescript
+@@filename(src/database/schema)
+// The codes emailed with magic links: found by `key`, capped per `email`.
+export const magicLinkCodes = pgTable(
+  'magic_link_codes',
+  {
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    hash: text('hash').notNull(),
+    linkId: text('link_id').notNull(),
+    email: text('email').notNull(),
+    attempts: integer('attempts').notNull(),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [
+    index('magic_link_codes_key_idx').on(table.key),
+    index('magic_link_codes_email_idx').on(table.email),
+    index('magic_link_codes_expires_at_idx').on(table.expiresAt),
+  ],
+);
+```
+
+Then implement `MagicLinkCodeStore` in the store, and register it as `magicLinkCodes` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { type MagicLinkCodeRecord, type MagicLinkCodeStore } from '@nestjs/authentication';
+import { magicLinkCodes } from '../database/schema.js';
+// ...
+async saveMagicLinkCode(record: MagicLinkCodeRecord, maxPerEmail: number): Promise<boolean> {
+  // Insert, then count, each committed on its own (no transaction): every code counts itself
+  // and all those saved before it, so parallel requests can't all slip under the cap.
+  await this.db.insert(magicLinkCodes).values(record);
+  await this.trim(magicLinkCodes, record.createdAt);
+  const [{ count }] = await this.db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(magicLinkCodes)
+    .where(eq(magicLinkCodes.email, record.email));
+  if (count <= maxPerEmail) return true;
+  await this.db.delete(magicLinkCodes).where(eq(magicLinkCodes.id, record.id));
+  return false;
+}
+
+attemptMagicLinkCodes(key: string): Promise<MagicLinkCodeRecord[]> {
+  // UPDATE ... RETURNING: each of several parallel guesses gets its own count.
+  return this.db
+    .update(magicLinkCodes)
+    .set({ attempts: sql`${magicLinkCodes.attempts} + 1` })
+    .where(eq(magicLinkCodes.key, key))
+    .returning();
+}
+
+async deleteMagicLinkCode(id: string): Promise<void> {
+  await this.db.delete(magicLinkCodes).where(eq(magicLinkCodes.id, id));
+}
+```
+
+Add `typeof magicLinkCodes` to the tables `trim()` accepts. The first two methods are what keep a short code from being guessed. `saveMagicLinkCode()` inserts before it counts, as `recordMfaFailure()` does, and `attemptMagicLinkCodes()` adds the guess in the statement that returns the code, never a read followed by a write. With TypeORM, the first is an `insert()`, a `countBy()` and a `delete()`, each on its own, and the second an `update()` in the query builder with `set({{ '{' }} attempts: () => 'attempts + 1' {{ '}' }})` and `returning('*')`.
+
+The store keeps a hash of each code, made with the secret from the browser's transaction cookie, so the table alone gives nobody six digits to check. With `bindToBrowser: false` there is no such secret, and whoever reads the table could work a code out before it expires.
+
+The contract suite checks the `magicLinkCodes` contract only when you list it. Return the store as `magicLinkCodes` from `emptyStore()`, add the table to what it truncates, and name the contract:
+
+```typescript
+@@filename(test/drizzle-authentication.store.e2e-spec)
+for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: ['magicLinkCodes'], concurrent: true, maxPending: 3 })) {
+  it(c.name, c.run);
+}
+```
+
+#### Hand a magic link to the mobile app
+
+A customer of the mobile app who taps the link in the email lands in a browser, not in the app, and the browser's session cookie is no use to the app. A handoff takes the sign-in back to the app, the way native apps sign in with OAuth (RFC 8252), with PKCE:
+
+1. The app makes a random `code_verifier`, keeps it, and asks for the link with its callback URL and the verifier's SHA-256 hash, the challenge.
+2. The link opens the web page as before. The page posts what the link carries, and the API answers with where to send the browser: the app's callback URL, with a one-time code.
+3. The app exchanges the code, its verifier and the customer's second factor for tokens.
+
+Enable it with the callback URLs of your clients. It needs `accessToken`, which [Issue tokens to the mobile app](/security/authentication#issue-tokens-to-the-mobile-app) configured:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    handoff: {
+      // An https link the app has claimed (a universal link, an app link).
+      redirectUris: ['https://app.example.com/signed-in'],
+    },
+  }),
+}),
+```
+
+The request route passes on what the app sent, and a second route serves the page:
+
+```typescript
+@@filename(src/auth/magic-link.controller)
+import { MagicLinkService, Public, type HandoffRequest } from '@nestjs/authentication';
+// ...
+@Post()
+@HttpCode(202)
+async request(
+  @Body() body: EmailDto,
+  @Body('redirectTo') redirectTo?: string,
+  // From the mobile app: { redirectUri, codeChallenge, state }.
+  @Body('handoff') handoff?: HandoffRequest,
+) {
+  await this.magicLinkService.create(body.email, { redirectTo, handoff });
+}
+
+// Called by the page that a link made for the app opens, with what the link's URL carries.
+@Post('hand-off')
+@HttpCode(200)
+async handOff(@Body('token') token: string, @Body('handoff') handoff: HandoffRequest) {
+  const result = await this.magicLinkService.handOff(token, handoff);
+  if (!result) {
+    throw new UnauthorizedException('Invalid or expired link');
+  }
+  return { redirectTo: result.redirectUri };
+}
+```
+
+A link made for the app has three more query parameters than `token`: `redirect_uri`, `code_challenge` and, if the app sent one, `state`. The page tells the two kinds of link apart by them, and posts them back as it found them:
+
+```typescript
+@@filename(magic)
+const params = new URLSearchParams(location.search);
+const token = params.get('token');
+const redirectUri = params.get('redirect_uri');
+
+if (redirectUri) {
+  // A link the mobile app asked for: hand the sign-in back to it.
+  const handoff = {
+    redirectUri,
+    codeChallenge: params.get('code_challenge'),
+    state: params.get('state') ?? undefined,
+  };
+  const { redirectTo } = await post('/auth/magic-link/hand-off', { token, handoff });
+  location.href = redirectTo;
+} else {
+  const { redirectTo } = await post('/auth/magic-link/consume', { token });
+  location.href = redirectTo;
+}
+```
+
+The app is opened with `?code=...&state=...`, and exchanges the code:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class HandoffTokenRequestDto {
+  @IsString()
+  code: string;
+
+  @IsString()
+  codeVerifier: string;
+
+  @IsOptional()
+  @IsString()
+  totp?: string;
+
+  @IsOptional()
+  @IsString()
+  recoveryCode?: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const handoffTokenRequestSchema = z.object({
+  code: z.string(),
+  codeVerifier: z.string(),
+  totp: z.string().optional(),
+  recoveryCode: z.string().optional(),
+});
+export type HandoffTokenRequestDto = z.infer<typeof handoffTokenRequestSchema>;
+```
+
+```typescript
+@@filename(src/auth/tokens.controller)
+import { HandoffService, TokenService } from '@nestjs/authentication';
+// ...
+constructor(
+  // ...
+  private readonly handoffService: HandoffService,
+) {}
+
+// The mobile app: the code it was opened with, the verifier it kept, and the second factor.
+@Post('handoff')
+@HttpCode(200)
+async handoff(@Body() body: HandoffTokenRequestDto) {
+  const tokens = await this.handoffService.exchange(body.code, body.codeVerifier, {
+    secondFactor: { code: body.totp, recoveryCode: body.recoveryCode },
+  });
+  if (!tokens) {
+    throw new UnauthorizedException('Invalid or expired code');
+  }
+  return tokens;
+}
+```
+
+On the app's side, the verifier is 32 random bytes in base64url, and the challenge is the base64url SHA-256 hash of that text. The API takes no other kind of challenge:
+
+```typescript
+const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+const codeVerifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+const codeChallenge = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier)));
+
+await post('/auth/magic-link', {
+  email,
+  handoff: { redirectUri: 'https://app.example.com/signed-in', codeChallenge, state },
+});
+```
+
+- **The callback URL must be listed, exactly.** A `redirectUri` that isn't one of `handoff.redirectUris`, character for character, gets a 400 when the app asks and again when the page posts, before the link is looked at. There are no prefixes or wildcards, and the port counts, so a command-line tool listens on a fixed one.
+- **A link made for the app can't become a cookie session, and the other way round.** It is stored under its token together with the callback URL, the challenge and the state, so `handOff()` finds it only with the values the app asked with, and `consume()` never finds it. A page can't send the code anywhere else, and calling the wrong one of the two uses nothing up.
+- **Such a link opens in any browser.** It sets no transaction cookie: the mail is opened wherever the customer reads it, and the app's verifier is what ties the sign-in to the app that asked.
+- **The code is worth nothing without the verifier.** `exchange()` hashes the verifier and compares it with the challenge the sign-in started with. A code presented with another verifier is gone, since whoever sent it isn't the app it was made for, and a code presented several times at once issues tokens once.
+- **The second factor goes in the same request.** For a customer with an authenticator, an exchange without `totp` gets the 401 with `mfa_required`, and the same code works again with one. A code lasts 5 minutes (`handoff.ttl`), long enough to type it.
+- **Nobody is signed in until the exchange.** `handOff()` creates no session and sets no cookie. The `sign-in` event comes from `exchange()`, with `magic-link` as its `method`, and a refused exchange is a `handoff-refused` event with `unknown`, `expired` or `verifier` as its reason.
+
+PKCE protects a sign-in that the app started itself. It doesn't help when someone else asked for the link: whoever requests a link to a customer's address holds the verifier, and if the customer opens that link, the callback URL alone decides who receives the code. So what you list in `redirectUris` matters. An `https:` link that your app has claimed reaches only your app. A scheme of your own, such as `com.example.app:/signed-in`, can be registered by any app on the device, and a loopback address, such as `http://127.0.0.1:8123/callback` for a command-line tool, is answered by whichever process listens there. Both are accepted; plain `http:` anywhere else, a fragment, and schemes such as `javascript:` fail at startup.
+
+With [`magicLink.code`](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) set as well, the same email carries a code, and a customer who would rather type it into the app does that instead: the link and the code still spend each other.
+
+`HandoffService` isn't tied to magic links. `start(userId, handoff)` makes the code for a user whose first factor you checked yourself, such as a password entered on a page in the system browser, and returns the callback URL to send the browser to. `check(handoff)` validates what a client sent before you begin.
+
+Handoff codes live in memory until they have a store, kept by the `handoffs` contract, which only applications that configure `handoff` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add a table:
+
+```typescript
+@@filename(src/database/schema)
+// Sign-ins being handed to a token client, by the SHA-256 of the code.
+export const handoffs = pgTable(
+  'handoffs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    method: text('method'),
+    createdAt: at('created_at').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (table) => [index('handoffs_expires_at_idx').on(table.expiresAt)],
+);
+```
+
+Then implement `HandoffStore` in the store, and register it as `handoffs` next to the other contracts:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+import { type HandoffRecord, type HandoffStore } from '@nestjs/authentication';
+import { handoffs } from '../database/schema.js';
+// ...
+async saveHandoff(record: HandoffRecord): Promise<void> {
+  await this.db.insert(handoffs).values(record);
+  await this.trim(handoffs, record.createdAt);
+}
+
+// Reads without taking: an exchange that lacks its second factor leaves the code for the next request.
+async getHandoff(id: string): Promise<HandoffRecord | undefined> {
+  const [row] = await this.db.select().from(handoffs).where(eq(handoffs.id, id));
+  return row && withoutNulls(row);
+}
+
+async consumeHandoff(id: string): Promise<HandoffRecord | undefined> {
+  // DELETE ... RETURNING: of two requests with the same code, one gets the row.
+  const [row] = await this.db.delete(handoffs).where(eq(handoffs.id, id)).returning();
+  return row && withoutNulls(row);
+}
+```
+
+Add `typeof handoffs` to the tables `trim()` accepts. With TypeORM, the three are an `insert()`, a `findOneBy()` and the same `DELETE ... RETURNING` as `consumeMagicLink()`. The contract suite checks the `handoffs` contract only when you list it, like `magicLinkCodes`: return the store as `handoffs` from `emptyStore()`, add the table to what it truncates, and name the contract.
 
 #### Let customers manage their sessions
 
@@ -3946,6 +4647,8 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 
 **Registration.** A store is an ordinary singleton provider that registers itself in its constructor with `registerSource()` on the injectable `AuthenticationStorage`, by contract name: `sessions`, `refreshTokens`, `mfa`, `magicLinks`, `oidcStates` and `emailTokens`. Method names never repeat across the contracts, so one class can implement all six, or several classes can split them. The registry checks each store's shape at once, refuses a second store for a name unless it passes `replace: true`, and locks when `AuthenticationModule` initializes, logging where each kind of state lives. A contract with no store uses its in-memory default, which loses everything on restart and isn't shared between instances.
 
+**Opt-in contracts.** A feature that is off unless you configure it brings a contract of its own, described in its section. The registry, the production guard and the rules below apply to it like the six, and the contract suite checks it only when its name is in `contracts`.
+
 **Production guard.** With `NODE_ENV=production`, startup fails while a contract that a configured feature uses has no store, naming each missing interface:
 
 | Configured | Contracts |
@@ -3954,12 +4657,15 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `accessToken`, with refresh tokens on | `refreshTokens` |
 | `accessToken`, with `refreshToken` set to `false` | none |
 | `mfa` | `mfa` |
-| `magicLink` | `sessions`, `magicLinks` |
+| `magicLink` | `magicLinks` |
+| `magicLink` with `code` | also `magicLinkCodes` |
+| `handoff` | `handoffs` |
 | `oidc` | `sessions`, `oidcStates` |
+| `passkey` | `sessions`, `passkeys` |
 | `passwordReset` | `sessions`, `emailTokens` |
 | `emailVerification` | `emailTokens` |
 
-Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
+A magic link that signs a browser in needs the `sessions` store too, which the session provider's row already asks for; an application that only [exchanges codes for tokens](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) registers none. Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
 
 **The methods that must be atomic.** Whatever decides that something works only once is one conditional statement, never a read followed by a write. The other methods are plain reads, inserts and deletes. The refresh-token revocations, and the sweep of expired families in `saveRefreshToken()`, lock their rows in id order first: two statements that lock the same rows in different orders deadlock. None takes your transaction: authentication state is written on its own, never as part of a business transaction.
 
@@ -3972,7 +4678,12 @@ Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` co
 | `MfaStore` | `claimTotpStep()`, `consumeRecoveryCode()` | a conditional `UPDATE`, a `DELETE`, counting rows | a replayed code must fail |
 | `MfaStore` | `recordMfaFailure()` | an insert, then a count, each committed on its own | a burst of parallel guesses must not all see a low count |
 | `MfaStore` | `saveRecoveryCodes()` | one transaction: delete, then insert | a reader must never see half a batch |
+| `MagicLinkCodeStore` | `saveMagicLinkCode()` | an insert, then a count, each committed on its own | parallel requests must not all slip under the cap of codes per address |
+| `MagicLinkCodeStore` | `attemptMagicLinkCodes()` | an `UPDATE ... SET attempts = attempts + 1 ... RETURNING` | a burst of parallel guesses must each get their own count |
+| `HandoffStore` | `consumeHandoff()` | a `DELETE ... RETURNING` | one handoff code must not issue tokens twice |
 | `MagicLinkStore`, `OidcStateStore`, `EmailTokenStore` | `consumeMagicLink()`, `consumeOidcState()`, `consumeEmailToken()` | a `DELETE ... RETURNING` | one link must not sign in two browsers, or set two passwords |
+| `PasskeyStore` | `consumePasskeyChallenge()` | a `DELETE ... RETURNING` | one answer to a challenge must not sign in twice |
+| `PasskeyStore` | `touchPasskey()` | a conditional `UPDATE` that only moves the counter up (or keeps a 0 at 0), counting rows | of two answers with counters 6 and 5, the lower one must lose, or 6 could be replayed |
 
 A family of refresh tokens counts as revoked when any of its tokens is, so a successor saved after the revocation is revoked too. And the pending entries (magic links, OIDC logins, email tokens) stay bounded: each save deletes what has expired and, past a cap, what expires first.
 
@@ -4028,12 +4739,21 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `magicLink.url` | required | The page magic links open. `ttl` defaults to `'15m'`. See [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in). |
 | `magicLink.bindToBrowser` | `true` | Accept a link only in the browser that requested it. |
 | `magicLink.cookie` | `secure: true` | Attributes of the `__Host-magic_link_tx` transaction cookie. |
+| `magicLink.code` | off | `true` emails a code with each link. An object sets `length` (`6`, from 6 to 10 digits), `maxAttempts` (`5` guesses per code) and `maxPerEmail` (`3` codes waiting per address). See [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email). |
+| `handoff.redirectUris` | required | The callback URLs a sign-in may be handed to, matched exactly: `https:`, `http:` on a loopback address, or a scheme of your app. Needs `accessToken`. See [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app). |
+| `handoff.ttl` | `'5m'` | Lifetime of a handoff code. |
 | `oidc.callbackUrl` | required | The public callback URL, with `:provider` in place of the provider's name, or a function of the request that returns it. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.providers` | required | Provider configurations by name, such as `google()`, `github()` and `microsoft()`, which also takes the directory's `tenant` id, or a function of the name that returns one. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
 | `oidc.redirectAfterLogin` | `/` | Where to land when the login had no `redirectTo`. |
 | `oidc.transactionTtl` | `'10m'` | How long a login may take between the redirect and the callback. |
 | `oidc.cookie` | `secure: true` | Attributes of the `__Host-oidc_tx` transaction cookie. |
 | `oidc.discoveryTtl`, `clockTolerance` | `'1h'`, `'30s'` | How long a discovery document is trusted, and the leeway for ID token time claims. |
+| `passkey.rpId`, `rpName` | required | The site's domain, which passkeys are bound to, and the name devices show. See [Add passkey sign-in](/security/authentication#add-passkey-sign-in). |
+| `passkey.origins` | required | The origins whose pages may register passkeys and sign in with them. |
+| `passkey.timeout` | `'5m'` | How long a challenge lasts, and the browser's timeout. |
+| `passkey.userVerification` | `'required'` | Whether the device must verify the customer (fingerprint, face, PIN). `'preferred'` also accepts a device that only checked that someone was present. |
+| `passkey.bindToBrowser` | `true` | Accept a sign-in only in the browser that asked for its options. |
+| `passkey.cookie` | `secure: true` | Attributes of the `__Host-passkey_tx` transaction cookie. |
 
 The `emailVerification`, `passwordReset`, `magicLink` and `oidc` features also need a registered handler of the same name; one without the other fails at startup. So does a value outside the ranges above, including the `NaN` that `Number()` makes of an environment variable that isn't set.
 
@@ -4076,8 +4796,10 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `password-reset-requested` | `email`, `userId` (absent for an unknown address) | Someone asked for a reset link |
 | `password-reset` | `userId` | A reset link set a new password |
 | `email-verified` | `userId`, `email` | A verification link was used |
-| `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired` or `refused`), `email` | A magic link signed nobody in |
+| `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired`, `refused`, and for a code also `code` or `locked`), `email` | A magic link, or the code sent with it, signed nobody in |
+| `handoff-refused` | `reason` (`unknown`, `expired` or `verifier`), `userId` | A handoff code issued no tokens |
 | `session-touch-failed` | `userId`, `sessionId`, `error` | `SessionStore.touchSession()` failed; the request went on, and the session's idle deadline didn't move |
+| `passkey-refused` | `reason` (`browser`, `challenge`, `origin`, `signature`, `counter`, `refused` and others) | A passkey signed nobody in, or proved nothing |
 
 ##### Errors
 
@@ -4092,8 +4814,9 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `AuthenticationError` | 401 | its `code`, if any | its `code`; else `Unauthorized` with a message, none without | Bad credentials, or `requireUser()` without a user (no message, no code) |
 | `JwtError` | 401 | none | `Unauthorized` | A token is malformed, badly signed, expired, or for another issuer or audience |
 | `RefreshTokenError` | 401 | none | `Unauthorized` | A refresh token is invalid, expired or reused; `reason` says which |
-| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened in another browser than the one that requested it, or after that browser requested five newer ones |
+| `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened, or its code entered, in another browser than the one that requested it, or after that browser requested five newer ones |
 | `MfaAlreadyEnrolledError` | 409 | none | `Conflict` | `enroll()` without `replace: true` for a user with a confirmed authenticator |
+| `PasskeyError` | 401 | `passkey_refused` | `passkey_refused` | `verifyRegistration()` refused a new passkey; `reason` says why |
 
 When no provider recognises any credentials, the guard answers 401 with `missing_credentials`, and no `error`:
 

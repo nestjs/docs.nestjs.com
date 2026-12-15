@@ -5,6 +5,7 @@ import { SpringBootComponent } from './spring-boot/spring-boot.component';
 import { AspnetCoreComponent } from './aspnet-core/aspnet-core.component';
 import { DjangoComponent } from './django/django.component';
 import { FastapiComponent } from './fastapi/fastapi.component';
+import { LaravelComponent } from './laravel/laravel.component';
 
 export const MIGRATING_ROUTES: Routes = [
   {
@@ -36,5 +37,10 @@ export const MIGRATING_ROUTES: Routes = [
     path: 'fastapi',
     component: FastapiComponent,
     data: { title: 'Coming from FastAPI' },
+  },
+  {
+    path: 'laravel',
+    component: LaravelComponent,
+    data: { title: 'Laravel for Node.js: coming from Laravel' },
   },
 ];

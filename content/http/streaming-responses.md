@@ -62,7 +62,7 @@ Each chunk is sent according to its type:
 | ------------------------------------------- | -------------------------------------------- | --------------------------- |
 | String                                      | UTF-8 text                                   | `text/plain; charset=utf-8` |
 | `Uint8Array`, `Buffer`, other binary data   | The bytes as they are                        | `application/octet-stream`  |
-| Anything else                               | A line of JSON ([NDJSON](https://ndjson.org)) | `application/x-ndjson`      |
+| Anything else                               | A line of JSON ([NDJSON](https://github.com/ndjson/ndjson-spec)) | `application/x-ndjson`      |
 
 The first chunk decides the default `Content-Type`. Set your own with `@Header()`, which takes precedence:
 
@@ -177,7 +177,7 @@ Something between Nest and the client can still hold chunks back. The [compressi
 
 #### HEAD requests
 
-A `HEAD` request doesn't read the stream: a generator doesn't even start, and a `ReadableStream` is cancelled. The status and headers are sent as usual, but as the first chunk is never read, a route that relies on the default `Content-Type` answers `application/octet-stream`. Set it with `@Header()` if it matters.
+A `HEAD` request doesn't send the stream: a generator doesn't even start, and a `ReadableStream` is cancelled. Starting with NestJS v12.7, a web stream is started before it is cancelled, so that a Node.js stream inside it is closed. A generator wrapped in a `Response` therefore runs up to its first chunk. Return the generator itself if starting it is expensive. The status and headers are sent as usual, but as the first chunk is never read, a route that relies on the default `Content-Type` answers `application/octet-stream`. Set it with `@Header()` if it matters.
 
 #### Interceptors
 

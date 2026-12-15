@@ -106,7 +106,7 @@ Nest is designed to be platform-agnostic. Platform independence lets you create 
 
 Each platform exposes its own application interface: `NestExpressApplication`, `NestFastifyApplication`, and `NestNodeApplication`, respectively.
 
-When you pass a type to the `NestFactory.create()` method, as in the example below, the `app` object exposes methods that are available only on that platform. You don't **need** to specify a type **unless** you want to access the underlying platform API.
+Starting with v12.6, when you pass an adapter instance to the `NestFactory.create()` method, the type of the `app` object is inferred from it, so it exposes the methods that are available only on that platform. Without an adapter, Nest runs on Express, and the `app` object exposes the Express methods once you pass a type, as in the example below. You don't **need** to specify a type **unless** you want to access the underlying platform API.
 
 ```typescript
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -125,14 +125,12 @@ Then pass a `NodeAdapter` instance to `NestFactory.create()` in the `main.ts` fi
 ```typescript
 @@filename(main)
 import { NestFactory } from '@nestjs/core';
-import { NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestNodeApplication>(
-    AppModule,
-    new NodeAdapter(),
-  );
+  // A NestNodeApplication, inferred from the adapter
+  const app = await NestFactory.create(AppModule, new NodeAdapter());
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();
@@ -208,3 +206,7 @@ This copies the skills into `.agents/skills`, which Codex and Cursor read. Pass 
 $ claude plugin marketplace add nestjs/agent-skills
 $ claude plugin install nestjs@nestjs
 ```
+
+#### Adding features
+
+Sign-in, a database, background jobs, email, file storage and most other features come from first-party packages: install one with npm and import its module. [Batteries included](/faq/batteries-included) lists the package for each need, and the [tutorials](/tutorials/overview) build complete applications with them, one step at a time.

@@ -372,12 +372,14 @@ export const NAV_ITEMS: NavItem[] = [
       { title: 'From ASP.NET Core', path: '/migrating/aspnet-core' },
       { title: 'From Django', path: '/migrating/django' },
       { title: 'From FastAPI', path: '/migrating/fastapi' },
+      { title: 'From Laravel', path: '/migrating/laravel' },
     ],
   },
   {
     title: 'FAQ',
     isOpened: false,
     children: [
+      { title: 'Batteries included', path: '/faq/batteries-included' },
       {
         title: 'Nest vs Fastify, Express and Hono',
         path: '/faq/nest-vs-fastify-express-hono',

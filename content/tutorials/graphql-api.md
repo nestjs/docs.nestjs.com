@@ -664,7 +664,7 @@ export class UsersLoader {
 }
 ```
 
-- **Request-scoped.** Nest creates a new instance for every request (see [Injection scopes](/fundamentals/provider-scopes)), so a request's batches never mix with another viewer's, and nothing it loaded outlives it. The scope bubbles up: the resolvers that inject a loader are request-scoped too. In GraphQL, a request is one operation, and a subscription is one request for as long as it runs, whatever else its socket carries.
+- **Request-scoped.** Nest creates a new instance for every request (see [Injection scopes](/fundamentals/injection-scopes)), so a request's batches never mix with another viewer's, and nothing it loaded outlives it. The scope bubbles up: the resolvers that inject a loader are request-scoped too. In GraphQL, a request is one operation, and a subscription is one request for as long as it runs, whatever else its socket carries.
 - **No cache.** With DataLoader's cache on, the subscription's later events would be served the rows its first event loaded: a comment that arrives after its author publishes a post would still list the author's posts as they were.
 
 The first comments of each post: `row_number()` numbers each post's comments separately, where a `LIMIT` would count all of them together, and each `first` gets its own DataLoader, since it changes the query:

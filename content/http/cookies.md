@@ -182,11 +182,13 @@ export class AuthController {
 
 `@SignedCookies('uid')` resolves to the original, unsigned value when the signature verifies. When the cookie is missing, is not signed, was tampered with, or was signed with a secret that is not configured, it resolves to `undefined`. Called without a name, `@SignedCookies()` returns an object that contains only the cookies whose signature verifies. Like `@Cookies()`, it accepts pipes after the cookie name.
 
+> warning **Warning** A signature never expires. The server accepts a signed value for as long as its secret is configured: `maxAge` and `clearCookie()` only affect the browser, so a copied `uid` cookie still works after the user signs out. To end sessions on the server, store a random session ID in the cookie and keep the session, and its expiry, on the server.
+
 Signing fails loudly when no secret is configured: `setCookie()` with the `signed` option throws an error, and so does resolving a `@SignedCookies()` parameter (unless `cookie-parser` provides signed cookies, see [below](#using-cookie-parser-or-fastifycookie)), which results in a `500 Internal Server Error` response instead of every signed cookie silently reading as `undefined`. An empty secret (an empty string, an empty array, or an array with an empty entry) throws when the application is created.
 
 > warning **Warning** A `secret` that is `undefined`, for example because an environment variable is not set, counts as no secret at all. The application starts, and the error only surfaces when a request sets or reads a signed cookie. Validate your configuration at startup, for example as described in the [Configuration](/application/configuration#schema-validation) chapter.
 
-> warning **Warning** Signing protects the integrity of a cookie, not its confidentiality: the value is stored in plain text, and the client can read it. Do not store sensitive data in a signed cookie. Also note that, as with the `cookie-signature` package, the cookie name is not part of the signed data, so a value signed for one cookie also verifies when the client sends it under another name.
+> warning **Warning** Signing protects the integrity of a cookie, not its confidentiality: the value is stored in plain text, and the client can read it. Do not store sensitive data in a signed cookie. Also note that, as with the `cookie-signature` package, the cookie name is not part of the signed data, so a value signed for one cookie also verifies when the client sends it under another name. Because of this, don't sign values that the client chooses (such as a theme or a return URL) with the same secret as a cookie that identifies a user.
 
 ##### Rotating secrets
 

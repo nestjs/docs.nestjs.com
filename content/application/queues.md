@@ -45,7 +45,7 @@ export class AppModule {}
 The `forRoot()` method registers a `bullmq` configuration object that all queues registered in the application use (unless specified otherwise). The following are a few of the configuration properties:
 
 - `connection: ConnectionOptions` - Options to configure the Redis connection. See [Connections](https://docs.bullmq.io/guide/connections) for more information.
-- `backendFactory: BullMQBackendFactory` - Factory function for pluggable backends (e.g., PostgreSQL). See [Pluggable backends](/application/queues#pluggable-backends) for more information.
+- `backendFactory: BullMQBackendFactory` - Factory function for pluggable backends (e.g., PostgreSQL). See [Pluggable backends](/application/queues#pluggable-backends-postgresql) for more information.
 - `prefix: string` - Prefix for all queue keys (defaults to `bull`).
 - `defaultJobOptions: DefaultJobOptions` - Default settings for new jobs. See [DefaultJobOptions](https://docs.bullmq.io/api/interfaces/v6.DefaultJobOptions.html) for more information. These don't take effect for jobs added through a `FlowProducer`; see [bullmq#1034](https://github.com/taskforcesh/bullmq/issues/1034) for an explanation.
 - `settings: AdvancedRepeatOptions` - Advanced settings for repeatable jobs. These should usually not be changed. See [AdvancedRepeatOptions](https://docs.bullmq.io/api/interfaces/v6.AdvancedRepeatOptions.html) for more information.

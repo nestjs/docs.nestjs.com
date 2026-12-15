@@ -417,6 +417,54 @@ The compiled module has several useful methods, as described in the following ta
 
 > info **Hint** Keep your e2e test files inside the `test` directory. Test files should have an `.e2e-spec` suffix.
 
+#### Testing a microservice
+
+To test message routing as well as the handler, start the microservice with `createNestMicroservice()` and send an actual request through its transport. Unlike calling the controller method directly, this exercises the mapping from the message pattern to the controller.
+
+This example uses the built-in TCP transport from `@nestjs/microservices`, so it doesn't need an external broker. Set the server port to `0` to let the operating system choose a free port, then read that port from the TCP server after `listen()` resolves.
+
+```typescript
+@@filename(math.e2e-spec)
+import { Controller } from '@nestjs/common';
+import {
+  ClientProxyFactory,
+  MessagePattern,
+  Transport,
+} from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import type { AddressInfo, Server } from 'node:net';
+import { firstValueFrom } from 'rxjs';
+
+@Controller()
+class MathController {
+  @MessagePattern('sum')
+  sum(values: number[]) {
+    return values.reduce((total, value) => total + value, 0);
+  }
+}
+
+it('routes a TCP message to the sum handler', async () => {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [MathController],
+  }).compile();
+  const app = moduleRef.createNestMicroservice({
+    transport: Transport.TCP,
+    options: { port: 0 },
+  });
+  await app.listen();
+
+  const { port } = app.unwrap<Server>().address() as AddressInfo;
+  const client = ClientProxyFactory.create({
+    transport: Transport.TCP,
+    options: { port },
+  });
+  expect(await firstValueFrom(client.send('sum', [2, 3]))).toBe(5);
+
+  await client.close();
+  await app.close();
+});
+```
+
 #### Asserting on logs
 
 To check what your code logs, pass a `CapturingLogger` (exported from `@nestjs/testing`) to `setLogger()`. It records every log call, from the framework and from every `Logger` instance, as structured data instead of printing it:

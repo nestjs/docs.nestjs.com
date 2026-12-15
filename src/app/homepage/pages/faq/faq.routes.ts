@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { BatteriesIncludedComponent } from './batteries-included/batteries-included.component';
 import { CloudflareWorkersComponent } from './cloudflare-workers/cloudflare-workers.component';
 import { ErrorsComponent } from './errors/errors.component';
 import { GlobalPrefixComponent } from './global-prefix/global-prefix.component';
@@ -52,6 +53,11 @@ export const FAQ_ROUTES: Routes = [
     path: 'common-errors',
     component: ErrorsComponent,
     data: { title: 'Common errors - FAQ' },
+  },
+  {
+    path: 'batteries-included',
+    component: BatteriesIncludedComponent,
+    data: { title: 'A batteries-included Node.js framework - FAQ' },
   },
   {
     path: 'nest-vs-fastify-express-hono',

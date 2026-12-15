@@ -21,6 +21,9 @@ import 'prismjs/components/prism-yaml';
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-java';
 import 'prismjs/components/prism-csharp';
+// PHP's grammar builds on markup-templating, which must load first.
+import 'prismjs/components/prism-markup-templating';
+import 'prismjs/components/prism-php';
 
 /** Roughly what a search result shows before it cuts the snippet off. */
 const DESCRIPTION_MAX_LENGTH = 160;

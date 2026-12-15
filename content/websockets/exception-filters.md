@@ -69,4 +69,4 @@ export class AllExceptionsFilter extends BaseWsExceptionFilter {
 
 The implementation above is only a shell that demonstrates the approach. A real extended exception filter would add your own **business logic** (e.g., handling various conditions).
 
-The `BaseWsExceptionFilter` constructor accepts an options object. Set `includeCause` to `false` to omit the `cause` property from error messages, or pass a `causeFactory(pattern, data)` function to control its shape.
+The `BaseWsExceptionFilter` constructor accepts an options object. Set `includeCause` to `false` to omit the `cause` property from error messages, or pass a `causeFactory(pattern, data)` function to control its shape. The `data` in the `cause` is the message object as it is when the error is handled, so it also includes what a guard, a pipe, or the handler wrote onto it. Starting with NestJS v12.7, it is omitted for errors of an `Observable` that a handler returned.

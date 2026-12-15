@@ -14,6 +14,8 @@ In recent years, thanks to Node.js, JavaScript has become the "lingua franca" of
 
 Nest provides an out-of-the-box application architecture that lets developers and teams create highly testable, scalable, loosely coupled, and maintainable applications. The architecture is heavily inspired by Angular.
 
+Around that architecture, the Nest team maintains first-party packages for what most backends need: authentication and authorization, data access, queues and scheduling, mail, file storage, translations, webhooks, workflows, GraphQL, WebSockets, microservices, observability and AI. They plug in the same way, so Nest is a batteries-included framework. See [Batteries included](/faq/batteries-included) for the package for each need.
+
 #### Installation
 
 To get started, you can either scaffold the project with the [Nest CLI](/cli/overview) or [clone a starter project](#alternatives). Both produce the same outcome.

@@ -25,11 +25,13 @@ Fastify, Express and Hono route requests to your handlers, and you choose or wri
 | Authentication | [`@nestjs/authentication`](/security/authentication) and [guards](/guards) | `@fastify/jwt` and other plugins | Passport or your own middleware | `hono/jwt` and other middleware |
 | OpenAPI | [`@nestjs/swagger`](/openapi/introduction) | `@fastify/swagger` | Add a library | `@hono/zod-openapi` |
 | WebSockets | [Gateways](/websockets/gateways), with Socket.IO or `ws` | `@fastify/websocket` | Add a library | Runtime helpers such as `@hono/node-ws` |
-| Background jobs | [`@nestjs/bullmq`](/application/queues) | Add a library | Add a library | Add a library |
+| Background jobs | [`@nestjs/bullmq`](/application/queues), and [`@nestjs/workflows`](/reliability/workflows) for processes that take days | Add a library | Add a library | Add a library |
 | Microservice transports | [`@nestjs/microservices`](/microservices/basics) | Add a library | Add a library | Add a library |
 | Streaming | [Return a `Response` or a stream](/http/streaming-responses) | Send a stream from a handler | Write to the response | `streamSSE` and other helpers |
 | Testing | [`@nestjs/testing`](/fundamentals/testing), which can replace providers | `fastify.inject()` | Add Supertest | `app.request()` |
 | Types shared with a frontend | [A shared package](/recipes/nextjs) | Add a library | Add a library | RPC client built in |
+
+Nest has first-party packages for more than this table shows, such as mail, file storage, caching, locks and observability. See [Batteries included](/faq/batteries-included) for the full list.
 
 #### How small a Nest application can be
 

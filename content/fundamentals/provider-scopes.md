@@ -68,6 +68,8 @@ Declare controller scope with the `scope` property of the `ControllerOptions` ob
 export class CatsController {}
 ```
 
+> warning **Warning** Controllers support only the `DEFAULT` and `REQUEST` scopes. No other class injects a controller, so one with `Scope.TRANSIENT` is never constructed. Starting with NestJS v12.7, Nest logs a warning for it at startup.
+
 #### Scope hierarchy
 
 The `REQUEST` scope bubbles up the injection chain. A controller that depends on a request-scoped provider is itself request-scoped.
@@ -217,6 +219,10 @@ return {
 ```
 
 Now, whenever you inject the `REQUEST` provider (or `CONTEXT` for GraphQL applications) with `@Inject(REQUEST)`/`@Inject(CONTEXT)`, the `payload` object is injected (consisting of a single property, `tenantId`, in this case).
+
+> warning **Warning** When the controller or gateway that handles a request is durable, `REQUEST` is the `payload` for every provider of that request, including request-scoped guards, interceptors, and pipes that aren't durable. Read the request from the [`ExecutionContext`](/fundamentals/execution-context) there.
+
+For providers that aren't durable, the properties of the `payload` are copied onto the request object, where they replace properties of the same name. Choose names that the request doesn't use, such as `tenantId`.
 
 With this strategy in place, register it anywhere in your code (it applies globally), e.g., in the `main.ts` file:
 

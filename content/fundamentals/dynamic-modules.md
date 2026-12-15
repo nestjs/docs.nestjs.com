@@ -258,6 +258,24 @@ You may have seen methods like `forRoot()`, `register()`, and `forFeature()` in 
 
 Each of these usually has an asynchronous counterpart, `registerAsync()`, `forRootAsync()`, and `forFeatureAsync()`, which means the same thing, but resolves the configuration through Nest's dependency injection.
 
+#### Dynamic module identity
+
+By default, Nest identifies each dynamic module by its object reference (`moduleIdGeneratorAlgorithm: 'reference'`). Calling `IdGeneratorModule.register({{ '{' }} prefix: 'usr' {{ '}' }})` in two different modules produces two distinct dynamic module objects and therefore two separate module instances (and separate instances of their providers), even when the options are identical.
+
+To share a single instance of a dynamic module across multiple modules, assign the returned `DynamicModule` to a shared variable and import it wherever needed, or import it once in a module and [re-export it](/modules#dynamic-modules).
+
+If you want Nest to merge dynamic modules whose serialized definitions match instead, set `moduleIdGeneratorAlgorithm` to `'deep-hash'` when creating the application (or a microservice, application context, or testing module):
+
+```typescript
+const app = await NestFactory.create(AppModule, {
+  moduleIdGeneratorAlgorithm: 'deep-hash',
+});
+```
+
+With `'deep-hash'`, Nest serializes and hashes each dynamic module definition, so separate calls whose definitions serialize identically share one module instance. Serializing large objects attached to a dynamic module adds startup overhead, and definitions that cannot be serialized fall back to reference identity.
+
+> info **Hint** In [testing](/fundamentals/testing), `Test.createTestingModule()` accepts the same option as its second argument (`Test.createTestingModule(metadata, {{ '{' }} moduleIdGeneratorAlgorithm: 'deep-hash' {{ '}' }})`). Note that `overrideModule()` still matches dynamic modules by object reference regardless of this setting.
+
 #### Configurable module builder
 
 Manually creating highly configurable dynamic modules that also expose asynchronous methods (`registerAsync()`, `forRootAsync()`, etc.) is complicated, especially for newcomers. To simplify this, Nest provides the `ConfigurableModuleBuilder` class, which constructs a module "blueprint" in a few lines of code.
