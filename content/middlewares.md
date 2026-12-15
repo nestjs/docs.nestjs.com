@@ -225,6 +225,8 @@ consumer
 
 Here, `health/*splat` also skips the middleware for `/health/ready`. It doesn't match `/health` itself, so `health` is listed as well.
 
+A path that starts with a parameter, such as `:lang/login`, is matched against the whole path of the request, including the global prefix and the version, so it may exclude more routes than you expect. Start the path with static text where you can. Starting with NestJS v12.7, of the paths that start with a wildcard, only a single wildcard (`*path` or `{{ '{' }}*path{{ '}' }}`) is matched without the global prefix and the version.
+
 #### Functional middleware
 
 The `LoggerMiddleware` class we've been using is minimal: it has no members, no additional methods, and no dependencies. Middleware like this can be defined as a plain function instead of a class. This type of middleware is called **functional middleware**. Let's convert the logger middleware from a class into a function to illustrate the difference:

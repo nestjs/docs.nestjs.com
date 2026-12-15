@@ -177,7 +177,7 @@ Something between Nest and the client can still hold chunks back. The [compressi
 
 #### HEAD requests
 
-A `HEAD` request doesn't read the stream: a generator doesn't even start, and a `ReadableStream` is cancelled. The status and headers are sent as usual, but as the first chunk is never read, a route that relies on the default `Content-Type` answers `application/octet-stream`. Set it with `@Header()` if it matters.
+A `HEAD` request doesn't send the stream: a generator doesn't even start, and a `ReadableStream` is cancelled. Starting with NestJS v12.7, a web stream is started before it is cancelled, so that a Node.js stream inside it is closed. A generator wrapped in a `Response` therefore runs up to its first chunk. Return the generator itself if starting it is expensive. The status and headers are sent as usual, but as the first chunk is never read, a route that relies on the default `Content-Type` answers `application/octet-stream`. Set it with `@Header()` if it matters.
 
 #### Interceptors
 
