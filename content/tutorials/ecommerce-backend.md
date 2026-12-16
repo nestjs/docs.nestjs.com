@@ -693,7 +693,7 @@ export class OrdersService {
 - **The stock is checked and taken by one `UPDATE`**, whose `WHERE` clause requires enough stock. PostgreSQL locks the row while it updates it, so a second checkout's `UPDATE` waits for the first transaction, then sees the stock it left. When there isn't enough, the statement changes no row and returns nothing, and the checkout throws.
 - **Throwing rolls everything back.** `transaction()` from [Drizzle](/data/drizzle#drizzle-transactions) rolls back when its callback throws, so a checkout that fails on its third product leaves the first two products' stock and the whole cart as they were. Nest turns the `ConflictException` into a 409.
 - **The cart is taken first, with `DELETE ... RETURNING`.** That's what makes a double-clicked checkout safe: the second request's `DELETE` waits for the first transaction's lock on the same rows, and once the first commits, it finds the cart empty and answers 409. One click, one order, with no idempotency key to manage.
-- **Products are locked in the same order by every checkout.** Two carts with the same two products, taken in opposite orders, would each hold one row and wait for the other's, and PostgreSQL would abort one of them as a deadlock. Sorting by product id rules that out.
+- **Products are locked in the same order by every checkout.** Two carts with the same two products, taken in opposite orders, would each hold one row and wait for the other's, and PostgreSQL would abort one of them as a deadlock. Sorting by product id rules that out. `cancel()`, in the next section, puts the stock back in the same order.
 - **The prices come from the `UPDATE`'s `RETURNING`**, so the order records the price at the moment the stock was taken, not the price the cart showed earlier.
 - **Every query goes through `tx`.** A query on the injected database instead would run on another connection of the pool, outside the transaction.
 
@@ -760,7 +760,8 @@ An order moves from `placed` to either `cancelled`, by its customer, or `shipped
       })
       .from(orderItems)
       .where(eq(orderItems.orderId, orderId))
-      .orderBy(asc(orderItems.name));
+      // The order a checkout locks products in, so a cancel never deadlocks with one.
+      .orderBy(asc(orderItems.productId));
   }
 
   /** Why a conditional update changed nothing: 404 if the order isn't there (or isn't theirs), 409 otherwise. */
