@@ -78,6 +78,10 @@ The `options` property is specific to the chosen transporter. The <strong>Redis<
     <td><code>gracePeriod</code></td>
     <td>Longest time to wait for the requests and events being handled when <code>gracefulShutdown</code> is enabled (ms) (default: <code>10000</code>)</td>
   </tr>
+  <tr>
+    <td><code>returnBuffers</code></td>
+    <td>Client only. Listens to ioredis's <code>messageBuffer</code> event instead of <code>message</code> so non-JSON replies reach the deserializer as raw <code>Buffer</code> instances (see <a href="/microservices/redis#binary-responses">binary responses</a>; default: <code>false</code>)</td>
+  </tr>
 </table>
 
 The transporter also supports all the properties of the official [ioredis](https://redis.github.io/ioredis/index.html#RedisOptions) client.
@@ -109,6 +113,37 @@ One way to create an instance is to use the `ClientsModule`. Import it and use i
 ```
 
 You can also create a client with `ClientProxyFactory` or the `@Client()` decorator. Both are described in the <a href="/microservices/basics#client-producer-class">client section of the overview</a>.
+
+#### Binary responses
+
+To receive non-JSON binary replies on a Redis client without UTF-8 decoding, set `returnBuffers: true` and provide a custom `deserializer` that decodes each `Buffer` into an `IncomingResponse` with the matching packet `id`. The example below assumes the responder publishes `<id>:<payload>` on the `<pattern>.reply` channel:
+
+```typescript
+import { Deserializer, IncomingResponse } from '@nestjs/microservices';
+
+class BinaryDeserializer implements Deserializer<
+  Buffer | IncomingResponse,
+  IncomingResponse
+> {
+  deserialize(value: Buffer | IncomingResponse): IncomingResponse {
+    if (!Buffer.isBuffer(value)) {
+      return value;
+    }
+    const separatorIndex = value.indexOf(':');
+    if (separatorIndex === -1) {
+      throw new Error('Invalid binary reply frame');
+    }
+    return {
+      id: value.subarray(0, separatorIndex).toString(),
+      isDisposed: true, // marks the single reply as complete
+      err: null,
+      response: value.subarray(separatorIndex + 1),
+    };
+  }
+}
+```
+
+Pass `returnBuffers: true` and `deserializer: new BinaryDeserializer()` in the client's `options`. The client still attempts `JSON.parse()` on each reply before calling `deserialize()`, so valid JSON replies arrive as parsed objects while non-JSON payloads arrive as raw `Buffer` instances. Without a custom `deserializer`, non-JSON buffers cannot be matched to a pending `send()` call.
 
 #### Context
 
