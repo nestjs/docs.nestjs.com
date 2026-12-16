@@ -872,7 +872,14 @@ Accounting sometimes asks for the export before 02:00. An admin endpoint runs it
 
 ```typescript
 @@filename(invoices/invoice-exports.controller)
-import { ConflictException, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  ConflictException,
+  Controller,
+  HttpCode,
+  Post,
+  ServiceUnavailableException,
+  UseGuards,
+} from '@nestjs/common';
 import { LockNotAcquiredError, Locks } from '@nestjs/locks';
 import { AdminGuard } from '../admin/admin.guard.js';
 import { INVOICE_EXPORT_LOCK, InvoiceExportJob } from './invoice-export.job.js';
@@ -893,6 +900,9 @@ export class InvoiceExportsController {
       return await this.locks.withLock(INVOICE_EXPORT_LOCK, () => this.invoiceExportJob.export(), { wait: '2s' });
     } catch (error) {
       if (error instanceof LockNotAcquiredError) {
+        if (error.reason === 'shutdown') {
+          throw new ServiceUnavailableException('The server is shutting down. Try again.');
+        }
         throw new ConflictException('An invoice export is already running. Try again when it has finished.');
       }
       throw error;
@@ -927,11 +937,11 @@ async exportInvoices() {
 async export(): Promise<InvoiceExportResult> {
 ```
 
-`withLock(key, fn, options)` runs `fn` under the lock and releases it whether `fn` resolves or throws. `wait` is how long to keep trying, with backoff, before it gives up with a `LockNotAcquiredError`; the default is to try once. `acquire(key, options)` is the same without the callback: it resolves a `Lock`, or `null` when the key was taken, and you release it yourself, or with `await using`. A `Lock` has the `fencingToken` and the `signal`, and inside `withLock()` so does `LocksContext`, exactly as in a job.
+`withLock(key, fn, options)` runs `fn` under the lock and releases it whether `fn` resolves or throws. `wait` is how long to keep trying, with backoff, before it gives up with a `LockNotAcquiredError`; the default is to try once. `acquire(key, options)` is the same without the callback: it resolves a `Lock`, or `null` when the key was taken or the application is shutting down, and you release it yourself, or with `await using`. A `Lock` has the `fencingToken` and the `signal`, and inside `withLock()` so does `LocksContext`, exactly as in a job.
 
 Both also take a `signal` of their own, the request's for example, which stops the waiting. It stops the wait for the store too: a call still waiting for the store's answer rejects with the signal's reason, `fn` doesn't run, and a lock the store grants after that goes back to it. `wait` doesn't cut short a store call already on its way; the module's `storeTimeout` does, so a call takes at most `wait` plus `storeTimeout`. A store that doesn't answer within `storeTimeout` fails the call with a `LockStoreTimeoutError`.
 
-Neither `LockNotAcquiredError` nor `LockStoreTimeoutError` carries an HTTP status: contention and a stalled store aren't the caller's mistake, so the handler decides. Here a taken lock is a `409`, and anything else is rethrown. While the export runs by hand, the scheduled tick on any instance finds the lock held and skips.
+Neither `LockNotAcquiredError` nor `LockStoreTimeoutError` carries an HTTP status: contention and a stalled store aren't the caller's mistake, so the handler decides. A `LockNotAcquiredError` also comes when the application is shutting down, since it grants no new locks from then on: its `reason` is `'taken'` or `'shutdown'`. Here a taken lock is a `409`, a shutdown a `503` that another instance can answer, and anything else is rethrown. While the export runs by hand, the scheduled tick on any instance finds the lock held and skips.
 
 > info **Hint** `AdminGuard` is a placeholder. Protect the route with your application's real [authorization](/security/authorization).
 
@@ -1341,8 +1351,8 @@ The tutorial wrote the store with Drizzle, with TypeORM and with Redis. This sec
 | `@OnOneInstance()` | `key`, `ttl` | Runs the job on the instance holding the `<key>:owner` lease; other instances skip the tick. [Run each job on one instance](/reliability/locks#run-each-job-on-one-instance) |
 | `@WithoutOverlapping()` | `key`, `ttl` | Skips a tick while a run holds the `<key>` lock, on any instance. [Don't let a long run overlap itself](/reliability/locks#dont-let-a-long-run-overlap-itself) |
 | `@LeaderElection(key)` | `ttl` | On a singleton provider implementing `OnLeadershipAcquired`, `OnLeadershipLost` or both. [Hold the warehouse feed on one instance](/reliability/locks#hold-the-warehouse-feed-on-one-instance) |
-| `Locks.acquire(key, options)` | `ttl`, `wait`, `signal` | Resolves a `Lock`, or `null` when the key stayed taken. [Run the export by hand](/reliability/locks#run-the-export-by-hand) |
-| `Locks.withLock(key, fn, options)` | `ttl`, `wait`, `signal` | Runs `fn(lock)` under the lock and releases it; rejects with `LockNotAcquiredError` when the key stayed taken |
+| `Locks.acquire(key, options)` | `ttl`, `wait`, `signal` | Resolves a `Lock`, or `null` when the key stayed taken or the application is shutting down. [Run the export by hand](/reliability/locks#run-the-export-by-hand) |
+| `Locks.withLock(key, fn, options)` | `ttl`, `wait`, `signal` | Runs `fn(lock)` under the lock and releases it; rejects with `LockNotAcquiredError` when the key stayed taken, or the application is shutting down |
 
 - `key` defaults to `ClassName.methodName`, and the two job decorators on one method share it. `ttl` defaults to the module's.
 - `wait` defaults to `0` (try once); a longer wait retries with backoff. `signal` stops the waiting, also for a store call in flight. Neither `wait` nor `ttl` bounds a store call: the module's `storeTimeout` does.
@@ -1386,11 +1396,11 @@ The events are what this instance saw, as it saw it: they don't record a job's l
 
 ##### Errors
 
-None of them carries an HTTP status: contention isn't the caller's mistake, so the handler picks the response ([Run the export by hand](/reliability/locks#run-the-export-by-hand) answers `409`).
+None of them carries an HTTP status: contention isn't the caller's mistake, so the handler picks the response ([Run the export by hand](/reliability/locks#run-the-export-by-hand) answers `409`, or `503` during shutdown).
 
 | Error | Properties | Raised when |
 | --- | --- | --- |
 | `LocksError` | None | The base class of the three below |
-| `LockNotAcquiredError` | `key`, `waitMs` | `withLock()` couldn't take the lock within `wait` |
+| `LockNotAcquiredError` | `key`, `waitMs`, `reason` | `withLock()` couldn't take the lock within `wait` (`reason: 'taken'`), or the application is shutting down (`'shutdown'`) |
 | `LockLostError` | `key`, `fencingToken`, `detectedBy` | The reason a lost lock's `signal` aborts with: the store refused a renewal (`'renewal'`), or `ttl` passed without a confirmed one (`'deadline'`) |
 | `LockStoreTimeoutError` | `key`, `method`, `timeoutMs` | A store call (`method`: `'acquire'`, `'renew'` or `'release'`) didn't answer within `storeTimeout` |
