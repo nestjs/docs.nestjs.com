@@ -253,7 +253,7 @@ export class GqlThrottlerGuard extends ThrottlerGuard {
 }
 ```
 
-The guard reads `req` and `res` from the GraphQL context, so the `context` option must put both there, as shown in [Accessing the request and response objects](/graphql/quick-start#accessing-the-request-and-response-objects). Without `res`, every request fails with `Cannot read properties of undefined (reading 'header')`, unless `setHeaders` is `false`.
+The guard reads `req` and `res` from the GraphQL context, so the `context` option must put both there, as shown in [Accessing the request and response objects](/graphql/quick-start#accessing-the-request-and-response-objects). With Fastify, the option receives the request and the reply: `context: (request, reply) => ({ req: request, res: reply })`. Without `res`, every request fails with `Cannot read properties of undefined (reading 'header')`, unless `setHeaders` is `false`.
 
 Subscriptions have no HTTP request and response, so the guard fails on them the same way. To leave them out of rate limiting, also override the `shouldSkip()` method:
 
@@ -273,7 +273,7 @@ export class GqlThrottlerGuard extends ThrottlerGuard {
 }
 ```
 
-You can also put `@SkipThrottle()` on each subscription resolver instead.
+You can also put `@SkipThrottle()` on each subscription resolver instead. It skips the `default` throttler, so with [named throttlers](/security/rate-limiting#multiple-throttler-definitions), pass their names: `@SkipThrottle({ short: true, long: true })`.
 
 #### Configuration
 
