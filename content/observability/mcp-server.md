@@ -194,13 +194,18 @@ Almost every tool is read-only; the ones that write are listed under [Setting up
 | `get_job_details`        | One job name on one queue: duration and wait-time summaries plus recent individual executions, each with status and `traceId`.                    |
 | `list_classes`, `get_class_methods` | Where the time goes per NestJS class, as on the **Services** view (own time, total time, calls, errors), then which method of a hot class is the hot one. |
 | `get_service_map`        | Who calls whom across the project: its applications, the queues they work, the databases they query, and the external hosts they call, each with calls, errors, and average duration. |
+| `get_frontend_overview`  | How the web frontend performs for its users: page views, the 0-100 Performance Score, p75 Web Vitals with their ratings, JavaScript errors per 1,000 views, the share of load time spent waiting on the API, and the routes most worth fixing. |
+| `list_frontend_errors`, `get_frontend_error` | The frontend's JavaScript error groups, busiest first, then one group: its frames resolved to source, the breadcrumbs of its newest occurrence, affected users, and recent occurrences with trace ids for `get_trace`. |
+| `get_paint_waits`        | Why a page's largest paint is slow when the API is the reason: the API call on its path and the Nest operation that answered it, with its server p75 and where the time went, method by method. |
+| `list_costly_clicks`     | The clicks and key presses whose API calls cost the Nest backend the most server time, with the operation that answered each call. |
+| `get_endpoint_callers`   | The frontend pages that call one Nest endpoint, and whether on load or on a click - worth asking before changing its controller. |
 | `list_issues`, `get_issue` | Issues across your projects, and one issue with its comments and activity.                                                                      |
 | `get_incident_record`    | The record an issue leaves behind: what it was about, when it started, the release it came in with, who it reached, the release that fixed it, and how verification went, on one timeline. |
 | `list_slos`              | A project's SLOs with current status and error-budget burn.                                                                                       |
 | `list_rule_violations`   | A project's [production rules](/observability/production-rules), how each held over the window, and the traces that broke them. |
 | `list_alert_rules`, `list_alert_events` | Alert rules across every project you can see, and their firing history.                                                            |
 
-Apart from setting up a service, resolving an issue, and pinning a production rule, nothing can be created or changed through MCP, including alert rules, error-group status, and existing production rules. Those stay in the dashboard. Tool results also omit the time-bucketed chart series the dashboard endpoints return, because hundreds of bucket values cost context and say less than the summary derived from them.
+Apart from setting up a service, resolving an issue, and pinning a production rule, nothing can be created or changed through MCP, including alert rules, error-group status, and existing production rules. Those stay in the dashboard. The frontend tools read what the browser SDK reports (see [The web frontend](/observability/dashboard#the-web-frontend)), and `get_trace` covers the browser too: for a trace a page started, it adds the page view, with its vitals and calls, and the page's JavaScript errors. Tool results also omit the time-bucketed chart series the dashboard endpoints return, because hundreds of bucket values cost context and say less than the summary derived from them.
 
 #### Setting up a service
 

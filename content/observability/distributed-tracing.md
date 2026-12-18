@@ -64,6 +64,20 @@ export class OrdersModule implements OnModuleInit {
 
 Services instrumented with OpenTelemetry pass the trace on in the W3C `traceparent` header rather than in `x-request-id`. With the `openTelemetry` option on, the SDK reads `traceparent` on the way in, and the trace id it names becomes the request's trace id. On the way out, it sends `traceparent` beside `x-request-id`. A Nest service then joins the traces the services around it share, whatever language they're written in. See [Running beside OpenTelemetry](/observability/opentelemetry#running-beside-opentelemetry).
 
+#### From the browser
+
+A trace can also start in the browser. A page running the browser SDK, `@nestjs/observe-browser`, sends its page view's trace id with its calls to your API, in the W3C `traceparent` header with an `observe` member in `tracestate`. From `@nestjs/observe` 0.3.30, the default `traceIdGenerator` reports a request under that trace, ahead of `x-request-id`, so the page view and the Nest requests it caused are one trace. Nothing else sends that member, so an application that never runs the browser SDK names its requests exactly as before.
+
+<figure><img src="https://www.observe.nestjs.com/docs/telemetry/browser-trace.webp" alt="A page view's trace, with the Nest request under the call that made it" /></figure>
+
+What it takes depends on where the API is served from:
+
+- **Same origin** - the frontend and the API are served from one origin: nothing to configure.
+- **Another origin** - list the API's origin in the browser SDK's `tracePropagationTargets`, and let your API's CORS configuration accept the `traceparent` and `tracestate` request headers.
+- **A `traceIdGenerator` of your own** replaces the default, and this adoption with it.
+
+See [Frontend monitoring](https://www.observe.nestjs.com/documentation/frontend#joining-the-trace 'Joining the trace') for the browser side, and [The web frontend](/observability/dashboard#the-web-frontend) for what the dashboard does with the joined trace.
+
 #### gRPC
 
 gRPC has no headers, only metadata. On `@nestjs/microservices` 12.3.3 or later, the trace id travels in it on its own: the SDK adds the current trace id as `x-request-id` metadata to every call made through a `ClientGrpc` registered as a provider (e.g., with `ClientsModule`), and the default `traceIdGenerator` of the gRPC service adopts it, so no application code is needed. Metadata you pass to a call yourself wins: an `x-request-id` in it is the one the service adopts. With the [`openTelemetry`](/observability/opentelemetry#running-beside-opentelemetry) option on, the metadata carries a W3C `traceparent` too, so a gRPC server instrumented with OpenTelemetry, in any language, continues the trace.

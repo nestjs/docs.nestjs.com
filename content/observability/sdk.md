@@ -123,6 +123,8 @@ $ docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .
 
 with `ARG GIT_SHA` and `ENV OBSERVE_SERVICE_VERSION=$GIT_SHA` in the Dockerfile. A `serviceVersion` you pass yourself wins over all of the above. An inferred commit is reported in full, as `git rev-parse HEAD` prints it, and the dashboard shortens it for display; that full form is also what to pass as `fixedInVersion` when resolving an issue.
 
+> info **Hint** With a project [connected to GitHub](/observability/dashboard#pull-requests-and-github), a release is matched to its pull requests by commit. An inferred commit already works. If you set the version yourself, make it the commit, or end it with the commit, as in `1.42.0+9fceb02`.
+
 <figure><img src="https://www.observe.nestjs.com/docs/sdk/deployments.webp" alt="Releases" /></figure>
 
 ##### Linking from the terminal

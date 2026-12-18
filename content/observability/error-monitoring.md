@@ -10,6 +10,8 @@ Errors that propagate out of a controller, resolver, job, or span are recorded a
 
 An error is not stored as a detached log line. An individual error _is_ the failed request, so its detail page is the request's own page with the failure leading: error class, message, stack trace, and source code first, then the request's context, then the trace waterfall and the logs written during that request. When an HTTP request fails, the SDK also records a small allow-list of its headers, and optionally its body (see [Capturing failed and slow requests](/observability/sdk#capturing-failed-and-slow-requests)). A job run that throws is recorded as a failed run, with its failure reason and attempt number, in the **Jobs** view.
 
+Errors thrown in the browser are captured too, once your web frontend runs the browser SDK: JavaScript errors are listed on the same **Errors** page, beside the backend's or on their own, with their frames resolved through your source maps. See [The web frontend](/observability/dashboard#the-web-frontend).
+
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/errors.webp" alt="Errors view" /></figure>
 
 Not every error is a bug. An exception your code throws on purpose, such as a `NotFoundException` or a failed validation, still shows up in the **Errors** view, since it is still a failed request, but it doesn't count as a new defect for alerting. Only unhandled failures do: an error whose request answered with a 5xx, or one that failed on an entry point with no HTTP status at all, such as an RPC handler or a gateway message.
@@ -82,6 +84,8 @@ On paid plans, [alert rules](/observability/dashboard#alerts) go further, starti
 - An **error rate** rule watches the share of requests that failed with a server error (5xx) for an application, or for one route and method, against a fixed threshold or against its own recent baseline with anomaly detection.
 - A **job failure rate** rule does the same for queue consumers and cron runs.
 
+A project connected to a [Slack channel](/observability/dashboard#a-projects-slack-channel) also gets a message there when an error appears for the first time, with no rule to write: up to five errors in one message, and at most six such messages in 24 hours.
+
 On the higher tiers, an availability [SLO](/observability/dashboard#slos) (the share of requests that finished without an unhandled error) turns the same errors into an error budget with burn-rate alerts.
 
 #### From an error to a fix
@@ -90,4 +94,6 @@ Because each error already carries its stack trace, source lines, trace, and log
 
 To track the work, promote an error group into an [issue](/observability/dashboard#issues) in one click; promoting a group that already has an open issue links to it instead of opening a second one. Before you resolve it, **Did a release fix this?** on the issue answers from production: it judges a release on its own requests, on the routes the error failed on, against how often the error failed there before. An agent asks the same question with `verify_fix` over the [MCP server](/observability/mcp-server). When you mark the issue resolved (optionally naming the release the fix shipped in), the dashboard watches the affected operation against its pre-incident baseline, and either closes the issue once the fix has held or reopens it with the reading that broke it.
 
-After a deploy, the **Releases** view compares each `serviceVersion` against the one before it, error rate included, so a regression shows up as a difference between two versions rather than as a bump somewhere in a week-long chart. Each release's [verdict](/observability/dashboard#releases-and-their-verdicts) also lists the error groups first seen in it.
+With the project [connected to GitHub](/observability/dashboard#pull-requests-and-github), the same answer arrives on the pull request. Put the address of the error's page, or of its issue, in the pull request's description. Once the change is merged and deployed, Observe comments there: **Fixed**, **Not fixed**, or **Not enough data**. It watches for 7 days and comments again if the error returns.
+
+After a deploy, the **Releases** view compares each `serviceVersion` against the one before it, error rate included, so a regression shows up as a difference between two versions rather than as a bump somewhere in a week-long chart. Each release's [verdict](/observability/dashboard#releases-and-their-verdicts) also lists the error groups first seen in it, and with GitHub connected, an error's panel lists the pull requests that shipped in the release it was first seen in.
