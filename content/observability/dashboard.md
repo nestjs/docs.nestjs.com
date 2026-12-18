@@ -90,15 +90,48 @@ Under the verdict is the evidence it rests on: the error groups first seen in th
 
 On paid plans, a project's Admin can connect it to GitHub from the project's **Settings**: install the NestJS Observe app, then pick the repositories that hold the project's code. Observe matches a release to its pull requests by commit, so the version an application reports has to be the commit, or end with it: `9fceb02` and `1.42.0+9fceb02` both work, and `1.42.0` alone doesn't. The SDK usually reports the commit on its own - see [Authenticating and identifying the application](/observability/sdk#authenticating-and-identifying-the-application).
 
-The connection does three things:
+The connection does four things:
 
 - **Pull requests in each release.** A release lists the pull requests it shipped, with their numbers, titles, and authors: on the **Releases** page, on an error's panel for the release it was first seen in, on an issue's incident record, and on an alert that started right after a release. The list is every pull request merged into the same branch since the release before. It is a place to start looking, not a verdict on which one caused an error.
 - **Fix checks.** Put the address of an error's or an issue's page in a pull request's description, or the issue's key as `Observe: STO-042`. After the change is merged and deployed, Observe comments on the pull request with what production says: **Fixed**, **Not fixed**, or **Not enough data**. It answers **Fixed** once the releases with the change have served enough requests for the error to have happened at least five times at its old rate, and never sooner than 30 minutes after the change went live. It keeps watching for 7 days, and comments again if the error returns.
 - **Comments about a bad release.** When a release makes production clearly worse, its pull requests get a comment naming the routes that got worse and by how much, even when they link no error. For a service, that means a route's server errors or average response time at least doubled against the 24 hours before the release, on the release's own requests, and it lasted. A release that does well gets no comment, and you can switch these comments off in the project's settings.
+- **What an open pull request changes.** While a pull request is open, a comment says what the methods and routes it changes do in production, so its reviewer knows which lines matter most. This one needs a step in your CI, described below.
 
 <figure><img src="https://www.observe.nestjs.com/docs/github/fixed-comment.webp" alt="A pull request comment saying the error is fixed in production" /></figure>
 
-The app asks GitHub for one permission, reading and writing pull requests. Error messages and user data are never posted. On a public repository, a fix check says only the result, and comments about a bad release aren't posted unless an Admin turns full details on for that repository. See [GitHub](https://www.observe.nestjs.com/documentation/github 'NestJS Observe GitHub documentation') for monorepo folders, what is stored, and what to check when a comment is missing.
+The comment on an open pull request leads with the share of the project's requests that the changed routes serve. A table then lists each changed method and route, busiest first, with its traffic for each of the last whole days, its response time, and its errors. An [SLO](/observability/dashboard#slos) on a changed route is named too, and comes first, in a warning, when a quarter or less of its error budget is left or its alert is firing. A pull request gets one comment, and new commits update it. When nothing it changes has production data, there is no comment.
+
+<figure><img src="https://www.observe.nestjs.com/docs/github/pull-request-impact-comment.webp" alt="A pull request comment saying what share of production requests the changed routes serve" /></figure>
+
+Your code is read in your own CI, not by Observe, so this comment needs a GitHub Actions workflow. Connect the repository first, then add `.github/workflows/observe.yml`:
+
+```yaml
+name: Observe
+on: pull_request
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: observe-{{ '${{' }} github.event.pull_request.number {{ '}}' }}
+  cancel-in-progress: true
+
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - uses: nestjs/observe-action@v1
+```
+
+There is no key to store. With `id-token: write`, GitHub tells Observe which repository and pull request the run belongs to, and it gives no access to your code. The step sends the names of the changed classes and methods, their route paths, and whether each is changed, new, or removed. It sends no code, file names, or commit messages, and it never fails your build.
+
+A change is a method's own code or decorators, or its controller's path. Code that calls a changed method doesn't count, so the comment doesn't list the routes that reach it. When some traces weren't kept, method lines say "at least" and leave out the average, while routes are always counted in full. Pull requests from forks get no comment.
+
+The app asks GitHub for one permission, reading and writing pull requests. Error messages and user data are never posted. On a public repository, a fix check says only the result, and comments about a bad release or about what an open pull request changes aren't posted unless an Admin turns full details on for that repository. See [GitHub](https://www.observe.nestjs.com/documentation/github 'NestJS Observe GitHub documentation') for monorepo folders, what is stored, and what to check when a comment is missing.
 
 #### Status pages
 
