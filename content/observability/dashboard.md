@@ -1,6 +1,6 @@
 ### Dashboard
 
-Once an application is instrumented and sending data, its project dashboard fills in automatically, with no queries to write and no dashboards to build. This chapter covers what each view shows, how the views relate to each other, and how the features built on top of the telemetry (release verdicts, status pages, alerts, SLOs, issues, and the agent handoff) fit together. For the full reference, see the [NestJS Observe documentation](https://www.observe.nestjs.com/documentation 'NestJS Observe documentation').
+Once an application is instrumented and sending data, its project dashboard fills in automatically, with no queries to write and no dashboards to build. This chapter covers what each view shows, how the views relate to each other, and how the features built on top of the telemetry (release verdicts, the GitHub connection, status pages, alerts, the Slack channel, SLOs, issues, the editor extension, and the agent handoff) fit together. For the full reference, see the [NestJS Observe documentation](https://www.observe.nestjs.com/documentation 'NestJS Observe documentation').
 
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/dashboard.webp" alt="Project dashboard" /></figure>
 
@@ -31,6 +31,7 @@ Aggregates tell you _that_ something is wrong and how much it matters; a single 
 | **Releases** | Each `serviceVersion` compared against the one before it - error rate, latency, and throughput side by side - with a verdict on whether the deploy made things worse or changed what the code does. See [Releases and their verdicts](/observability/dashboard#releases-and-their-verdicts). |
 | **Logs**     | Everything your services logged (with `forwardLogs` on), correlated to the traces they ran in. On an execution page, each line is placed on the trace's clock next to the span that was in flight.                                                                                                               |
 | **Profiler** | CPU, memory, event loop delay and utilization, and garbage collection per application, with per-instance comparison when an application runs on more than one node. Click a spike on the Memory or Event loop delay chart to see which operations ran at that moment, ranked by deviation from their baseline.   |
+| **Frontend** | What the browser SDK reports from your web frontend: page views, Web Vitals, and JavaScript errors, with the API calls each page waited on. See [The web frontend](/observability/dashboard#the-web-frontend). |
 | **Rules**    | [Production rules](/observability/production-rules): what a request or job may do, checked against every kept trace, with the traces that broke each rule and the release they came from. Paid plans. |
 
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/services.webp" alt="Services view" /></figure>
@@ -55,6 +56,23 @@ An application with no lines at all is almost always running an SDK older than `
 
 > info **Hint** Links between applications are inferred from the most recent requests rather than counted over the whole window. Read a dashed line as "this calls that", not as an exact total.
 
+#### The web frontend
+
+The backend is half of what a user waits for. The browser SDK, `@nestjs/observe-browser`, reports the other half into the same project, on every plan: each page view with its Web Vitals, the page's `fetch` and XHR calls, and its JavaScript errors, resolved to your source through uploaded source maps. It has adapters for Angular, React, Next.js, and Vue.
+
+<figure><img src="https://www.observe.nestjs.com/docs/frontend/overview.webp" alt="Frontend view" /></figure>
+
+A frontend reports into a **browser application**, created on the project's **Applications** page with the origins its pages are served from. Its public key goes into the bundle. Once page views arrive, they show up across the dashboard:
+
+- **Frontend** shows page views, each Web Vital at p75 with its rating, a 0-100 Performance Score, JavaScript errors per 1,000 page views, crash-free sessions, and the routes most worth fixing.
+- **Errors** and **Spans** list the frontend's errors and custom spans beside the backend's, or either source alone.
+- **Releases** judges each browser release against the one before it, as it does for a service.
+- A **trace** that a page started leads with the page view, and each request to your Nest API sits under the call that made it. See [From the browser](/observability/distributed-tracing#from-the-browser).
+
+Because the page and the API share a trace, three views connect them. A route's drawer follows a slow largest paint into the Nest operation it waited on. The Frontend page ranks the clicks whose API calls cost the backend the most server time. A Nest endpoint's page lists the frontend pages that call it, which is worth reading before you change its controller.
+
+A page view counts as 5 Observability Events, and a JavaScript error or a custom span as 1. The `fetch` and XHR calls inside a page view are free. For setup, sampling, privacy, and source maps, see [Frontend monitoring](https://www.observe.nestjs.com/documentation/frontend 'NestJS Observe frontend monitoring').
+
 #### Releases and their verdicts
 
 The **Releases** view lists every `serviceVersion` your applications reported. Open one and it leads with a **verdict**: whether the deploy made things worse, and whether anything behaves differently since, in one word and one sentence.
@@ -67,6 +85,20 @@ The **Releases** view lists every `serviceVersion` your applications reported. O
 Under the verdict is the evidence it rests on: the error groups first seen in the release, the routes that served steadily before the boundary and nothing after (requests are never sampled, so a route that went quiet really stopped), the outbound hosts, query shapes, and methods only one side of the boundary called, and caveats to read first - sampled spans, or a rolling deploy whose numbers describe a mix of versions.
 
 **What changed in the code** then lists the queries, outbound calls, and methods whose behavior moved by more than noise: **New** or **Gone**, a statement made **44×** more often per request - a new N+1 usually reads exactly like this, long before it moves a p95 - or a method whose own time is **7.6× slower**. A call the release added, or now makes more often, offers **Pin as a rule**, which starts a [production rule](/observability/production-rules) that names the next release to break it. None of this collects anything extra: it reads the same request rows and per-method telemetry as the rest of the dashboard. An agent gets the same verdict over the [MCP server](/observability/mcp-server) with `get_release_verdict`.
+
+#### Pull requests and GitHub
+
+On paid plans, a project's Admin can connect it to GitHub from the project's **Settings**: install the NestJS Observe app, then pick the repositories that hold the project's code. Observe matches a release to its pull requests by commit, so the version an application reports has to be the commit, or end with it: `9fceb02` and `1.42.0+9fceb02` both work, and `1.42.0` alone doesn't. The SDK usually reports the commit on its own - see [Authenticating and identifying the application](/observability/sdk#authenticating-and-identifying-the-application).
+
+The connection does three things:
+
+- **Pull requests in each release.** A release lists the pull requests it shipped, with their numbers, titles, and authors: on the **Releases** page, on an error's panel for the release it was first seen in, on an issue's incident record, and on an alert that started right after a release. The list is every pull request merged into the same branch since the release before. It is a place to start looking, not a verdict on which one caused an error.
+- **Fix checks.** Put the address of an error's or an issue's page in a pull request's description, or the issue's key as `Observe: STO-042`. After the change is merged and deployed, Observe comments on the pull request with what production says: **Fixed**, **Not fixed**, or **Not enough data**. It answers **Fixed** once the releases with the change have served enough requests for the error to have happened at least five times at its old rate, and never sooner than 30 minutes after the change went live. It keeps watching for 7 days, and comments again if the error returns.
+- **Comments about a bad release.** When a release makes production clearly worse, its pull requests get a comment naming the routes that got worse and by how much, even when they link no error. For a service, that means a route's server errors or average response time at least doubled against the 24 hours before the release, on the release's own requests, and it lasted. A release that does well gets no comment, and you can switch these comments off in the project's settings.
+
+<figure><img src="https://www.observe.nestjs.com/docs/github/fixed-comment.webp" alt="A pull request comment saying the error is fixed in production" /></figure>
+
+The app asks GitHub for one permission, reading and writing pull requests. Error messages and user data are never posted. On a public repository, a fix check says only the result, and comments about a bad release aren't posted unless an Admin turns full details on for that repository. See [GitHub](https://www.observe.nestjs.com/documentation/github 'NestJS Observe GitHub documentation') for monorepo folders, what is stored, and what to check when a comment is missing.
 
 #### Status pages
 
@@ -85,6 +117,22 @@ The button appears only where there is something to investigate: a request or jo
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/copy-agent-prompt.webp" alt="Copy agent prompt" /></figure>
 
 For an agent that needs to keep asking questions (follow a trace into its logs, check whether an error is still firing), connect it to the [MCP server](/observability/mcp-server) instead.
+
+#### Production numbers in your editor
+
+On paid plans, the **NestJS Observe** extension for VS Code shows the same numbers above the code they describe. A route handler gets a line with its requests an hour, p95, and server errors. A method of a service, a repository, or any other class the SDK instruments gets its calls an hour, average duration, and errors. Hover a method's name for more: p50, client errors, the p95 of the period before, recent errors, and the slowest query. Click a line to open its page in the dashboard.
+
+<figure><img src="https://www.observe.nestjs.com/docs/editor/hover.webp" alt="Requests and p95 above each route in VS Code" /></figure>
+
+Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nestjs.observe 'NestJS Observe for VS Code'), or from a terminal:
+
+```bash
+$ code --install-extension nestjs.observe
+```
+
+Then open your service's folder and run **NestJS Observe: Sign In** from the Command Palette. Your browser asks you to approve read-only access, and the extension finds your application by name. **Observe** in the status bar switches the time range between 1 hour, 24 hours, and 7 days.
+
+Your code never leaves your machine: no code, file names, folder names, or values are sent. The extension reads the open file locally and sends the names of its classes, the paths its routes may have, the method you hover with its class and route, and the project, application, and time range you chose. A method with no line has no data in the time range, or its calls weren't recorded, so a missing line never means the method is unused. See [Editor extension](https://www.observe.nestjs.com/documentation/editor 'NestJS Observe editor extension') for everything it sends and for what to check when numbers are missing.
 
 #### Alerts
 
@@ -111,7 +159,7 @@ Two families depend directly on SDK instrumentation:
 - **Absence detection.** A **Telemetry silence** rule watches the runtime heartbeat the SDK's `runtimeMetrics` sampler emits even when the application is otherwise idle, and fires once it has been silent longer than a tolerance you set (2 minutes to 7 days). A **Job silence** rule does the same for one named job, e.g., a cron that didn't run. The same mechanism gives you both lightweight uptime monitoring without an external probe and cron monitoring. A scope that has never reported anything doesn't fire: "not yet integrated" isn't "down".
 - **Log-pattern alerts** count log lines containing a substring within the window ("alert me when `payment declined` appears more than 10 times in 15 minutes"), and require `forwardLogs` to be on.
 
-A rule can notify through **email**, **Slack** (incoming webhook), a generic **webhook**, an **in-app** notification, or by **creating an issue** pre-filled with the rule's severity and scope. Rules can carry a recurring mute schedule for quiet hours, and every state transition (OK → Firing → Resolved) is recorded with per-channel delivery status.
+A rule can notify through **email**, **Slack** (the [project's channel](/observability/dashboard#a-projects-slack-channel), or an incoming webhook of its own), a generic **webhook**, an **in-app** notification, or by **creating an issue** pre-filled with the rule's severity and scope. Rules can carry a recurring mute schedule for quiet hours, and every state transition (OK → Firing → Resolved) is recorded with per-channel delivery status.
 
 <figure><img src="https://www.observe.nestjs.com/docs/alerts/create-alert.webp" alt="Create alert" /></figure>
 
@@ -123,6 +171,22 @@ A rule can notify through **email**, **Slack** (incoming webhook), a generic **w
 They are ordinary rules: edit their channels or thresholds, switch them off, or delete them. On Free, which has no alert rules, the same two are watched for you: an application that runs around the clock is checked for an unusual error rate and for going quiet, with at most one alert email per account every 30 days.
 
 **New errors.** A *new error groups* rule fires when an error Observe has never seen before appears. It counts unhandled failures only: a group whose first occurrence answered with a 5xx, or failed on an entry point with no HTTP status (an RPC handler, a gateway message). An error your code threw on purpose, such as a `NotFoundException` or a failed validation, still appears in the Errors view but doesn't count as a new bug. Every plan, Free included, also gets a built-in **new-error email** without creating a rule: one email per project listing the new errors, at most six a day. Each person can switch it off under **Settings → New error emails**.
+
+#### A project's Slack channel
+
+On paid plans, a project's Admin can connect it to a Slack channel with **Add to Slack** in the project's **Settings**. You pick the channel on Slack's own page, so there is no webhook address to copy. Three switches choose what gets posted, and all three start on:
+
+| Switch            | When it posts                                                           | What it says                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Alerts**        | An alert rule of the project fires, and again when it recovers          | The rule, its severity, the value that crossed the line, and where                                                                  |
+| **New errors**    | An error the project hasn't reported before, checked every five minutes | The error's type and message, the application, and its version                                                                      |
+| **Weekly digest** | Monday at 07:00 UTC, if the project had traffic or new issues           | Requests, error rate, p95 latency, and new issues against the week before, with the slowest operations and your SLOs' error budgets |
+
+Every message links to the alert, error, or project it is about. The channel stays quiet by design: one message lists up to five new errors, a project gets at most six such messages in 24 hours, and an error already covered by a *new error groups* rule that posts to the channel isn't announced twice. A rule with a Slack webhook of its own posts only there, and a muted rule posts nothing.
+
+Some weeks the digest, in Slack and by email, also names one thing **worth fixing**: a route that makes the same database query, or the same outgoing HTTP call, again and again in each request, which is often an N+1. It says how many times the call runs and how much of the request that takes, and links to a request that shows it. The line appears only when the route is busy and at least 80% of the traces checked show the pattern, so most weeks there is none.
+
+The app asks Slack for one permission: posting to the channel you pick. It can't read messages, files, or the member list. See [Slack](https://www.observe.nestjs.com/documentation/slack 'NestJS Observe Slack documentation') for changing or disconnecting the channel.
 
 #### SLOs
 
@@ -142,7 +206,7 @@ Every issue linked to telemetry opens with its **incident record**: what it was 
 
 <figure><img src="https://www.observe.nestjs.com/docs/issues/incident-record.webp" alt="Incident record" /></figure>
 
-An issue promoted from an error group also answers **Did a release fix this?** Pick a release, and the answer is judged on that release's own requests, on the routes the error failed on, against how often it failed there before: **Fixed**, **Not fixed**, **Too early to tell**, or **Not enough data**. It shows the error groups first seen in the release on the same routes too, because a fix that only moved where the error is thrown gives it a new fingerprint. The counts come from request rows, which are never sampled, so the answer is there as soon as the release has served enough of those routes. An agent asks the same question with `verify_fix`.
+An issue promoted from an error group also answers **Did a release fix this?** Pick a release, and the answer is judged on that release's own requests, on the routes the error failed on, against how often it failed there before: **Fixed**, **Not fixed**, **Too early to tell**, or **Not enough data**. It shows the error groups first seen in the release on the same routes too, because a fix that only moved where the error is thrown gives it a new fingerprint. The counts come from request rows, which are never sampled, so the answer is there as soon as the release has served enough of those routes. An agent asks the same question with `verify_fix`. With [GitHub connected](/observability/dashboard#pull-requests-and-github), a pull request that links the error or the issue gets the answer as a comment once it is merged and deployed.
 
 When you mark an issue resolved and it names something measurable (an operation, an alert rule's scope), the dashboard watches that operation's telemetry against its pre-incident baseline and tells you whether the fix held. It moves the issue to **Verifying**, then either closes it on its own or moves it back to **Open** with the reading that broke it. After 7 days with nothing conclusive - usually too little traffic to judge - it says so with **Unverified**, and you close the issue by hand. If you name the release the fix shipped in (your `serviceVersion`), verification waits until that release shows up in telemetry.
 
@@ -152,7 +216,7 @@ The views are designed to be used in order. A typical investigation:
 
 1. An alert fires, or the **Requests** chart shows p95 climbing.
 2. Sort the route list by duration or failure rate to find which operation moved.
-3. Open the operation. Is it constant or spiky? Did it start at a deploy? Check **Releases**, and the release's verdict.
+3. Open the operation. Is it constant or spiky? Did it start at a deploy? Check **Releases**, the release's verdict, and the pull requests it shipped.
 4. Open a single execution from the tail of the distribution, e.g., one the baseline card calls _slower than 95% of calls_.
 5. Read the **waterfall**: which span holds the self time?
 6. If it failed, read the **error card** - stack trace and the source lines around the throw.

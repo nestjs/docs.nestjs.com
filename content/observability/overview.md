@@ -24,12 +24,13 @@ Once the SDK is running, every plan - including the free tier - gives you:
 - **Runtime profiling** - CPU, memory, event loop delay and utilization, and garbage collection, sampled from inside the process and compared per instance.
 - **Releases** - every request and job records the version that served it, and each release gets a verdict: whether the deploy made things worse, and which queries, outbound calls, and methods behave differently since (see [Releases and their verdicts](/observability/dashboard#releases-and-their-verdicts)).
 - **Custom metrics** - counters, gauges, and summaries reported from your own code.
+- **Frontend monitoring** - a browser SDK, `@nestjs/observe-browser`, records your web frontend's page views with their Web Vitals, its JavaScript errors, and its calls to your API, and a page view shares one trace with the Nest requests it caused (see [The web frontend](/observability/dashboard#the-web-frontend)).
 - **Users** - per-user activity, grouped into the actions they actually performed, when your application reports a user identifier.
 - **Issues** - project-scoped tracking for the work your telemetry turns up, with an incident record, a check of whether a release fixed the error, and verification against the pre-incident baseline once you resolve one.
 - **Built-in alerts** - an email when an error Observe has never seen appears, and, for an application that runs around the clock, when its error rate turns unusual or it goes quiet.
 - **Copy agent prompt** - one click turns a failed request, slow job, or failing trace into a self-contained prompt for a coding agent.
 
-Paid plans add **logs streaming** (correlated to traces, with redaction on by default), **alert rules** (thresholds, anomaly detection, absence detection, Slack/webhook/email channels, and a starter set for every application), **[production rules](/observability/production-rules)** checked against every kept trace, public **[status pages](/observability/dashboard#status-pages)**, team management with an audit log, and an **MCP server** so an MCP-compatible agent can query your telemetry, judge its own deploys, and set up a new service (see [MCP server](/observability/mcp-server)). The higher tiers add **SSO** and **SLOs** with error budgets and burn-rate alerts.
+Paid plans add **logs streaming** (correlated to traces, with redaction on by default), **alert rules** (thresholds, anomaly detection, absence detection, Slack/webhook/email channels, and a starter set for every application), **[production rules](/observability/production-rules)** checked against every kept trace, public **[status pages](/observability/dashboard#status-pages)**, a **[Slack channel](/observability/dashboard#a-projects-slack-channel)** per project for alerts, new errors, and a weekly digest, a **[GitHub connection](/observability/dashboard#pull-requests-and-github)** that lists the pull requests in each release and comments on a pull request once its fix is live, an **[editor extension](/observability/dashboard#production-numbers-in-your-editor)** that shows production numbers above your methods, team management with an audit log, and an **MCP server** so an MCP-compatible agent can query your telemetry, judge its own deploys, and set up a new service (see [MCP server](/observability/mcp-server)). The higher tiers add **SSO** and **SLOs** with error budgets and burn-rate alerts.
 
 #### How it is organized
 
@@ -47,7 +48,7 @@ Every project member has one of three access levels - **Read**, **Write**, or **
 
 Sign up at [observe.nestjs.com](https://www.observe.nestjs.com/ 'NestJS Observe'). The **Free** plan needs no payment details and already includes error monitoring, distributed tracing, and auto-instrumentation, so you can instrument an application and see real traces before deciding whether you need more.
 
-Usage is metered in **Observability Events (OEs)** - one per request, background job run, error, log entry, or trace span your applications report. Events add up rather than merge: a request that ran through three of your own methods, wrote two log lines, and raised one error is seven events. The agent's own database-query and outbound-HTTP spans don't count, because they are detail about a method span that is already counted. Your plan sets a monthly allowance of included events, a retention window, and which features are unlocked:
+Usage is metered in **Observability Events (OEs)** - one per request, background job run, error, log entry, or trace span your applications report. Events add up rather than merge: a request that ran through three of your own methods, wrote two log lines, and raised one error is seven events. A page view from the [browser SDK](/observability/dashboard#the-web-frontend) counts as five. The agent's own database-query and outbound-HTTP spans don't count, because they are detail about a method span that is already counted. Your plan sets a monthly allowance of included events, a retention window, and which features are unlocked:
 
 | Plan       | Included events / month | Retention  | Logs & alerts | SSO & SLOs |
 | ---------- | ----------------------: | ---------- | ------------- | ---------- |
@@ -111,6 +112,6 @@ For scale, the throughput other Node.js agents lose in third-party benchmarks on
 - [Manual instrumentation](/observability/manual-instrumentation) - custom spans, handled errors, request-scoped attributes, and custom metrics.
 - [Distributed tracing](/observability/distributed-tracing) - propagating a trace id across HTTP, gRPC, microservice transports, and GraphQL.
 - [Error monitoring](/observability/error-monitoring) - what gets captured, source context, grouping errors into defects, and getting from an error to a verified fix.
-- [Dashboard](/observability/dashboard) - what each view shows once telemetry is flowing, and how alerts, SLOs, and issues build on it.
+- [Dashboard](/observability/dashboard) - what each view shows once telemetry is flowing, how alerts, SLOs, and issues build on it, and how it reaches Slack, GitHub, and your editor.
 - [Production rules](/observability/production-rules) - writing down what a request or job may do, checked on every kept trace.
 - [MCP server](/observability/mcp-server) - querying your telemetry from Claude Code, Cursor, VS Code, or your own agent.
