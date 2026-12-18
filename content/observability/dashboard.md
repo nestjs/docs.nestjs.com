@@ -184,6 +184,8 @@ On paid plans, a project's Admin can connect it to a Slack channel with **Add to
 
 Every message links to the alert, error, or project it is about. The channel stays quiet by design: one message lists up to five new errors, a project gets at most six such messages in 24 hours, and an error already covered by a *new error groups* rule that posts to the channel isn't announced twice. A rule with a Slack webhook of its own posts only there, and a muted rule posts nothing.
 
+Some weeks the digest, in Slack and by email, also names one thing **worth fixing**: a route that makes the same database query, or the same outgoing HTTP call, again and again in each request, which is often an N+1. It says how many times the call runs and how much of the request that takes, and links to a request that shows it. The line appears only when the route is busy and at least 80% of the traces checked show the pattern, so most weeks there is none.
+
 The app asks Slack for one permission: posting to the channel you pick. It can't read messages, files, or the member list. See [Slack](https://www.observe.nestjs.com/documentation/slack 'NestJS Observe Slack documentation') for changing or disconnecting the channel.
 
 #### SLOs
