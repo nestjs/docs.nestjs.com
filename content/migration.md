@@ -196,6 +196,31 @@ return this.client.send('record-builder-duplex', record);
 
 Also review any custom serializers or deserializers. Nest now serializes NATS packets as JSON strings, and custom NATS deserializers receive the full NATS message object instead of a raw `Uint8Array`. In practice, custom deserializers should read the payload with `msg.json()` instead of decoding bytes manually.
 
+#### Fastify plugins
+
+If your application runs on the `FastifyAdapter` and uses `@fastify/static` or `@fastify/multipart`, move them to v10. Nest v12 doesn't accept older releases, so npm reports a peer dependency conflict when it finds one. Once your Nest packages are on v12, install the plugins you use:
+
+```bash
+$ npm i @fastify/static@10 @fastify/multipart@10
+```
+
+Version 10 of each plugin also changes one API. The `setHeaders` callback of `useStaticAssets()` now receives the Fastify reply instead of the raw response, so replace `res.setHeader()` with `reply.header()`:
+
+```typescript
+app.useStaticAssets({
+  root: join(__dirname, '..', 'public'),
+  setHeaders: (reply) => {
+    reply.header('Cache-Control', 'public, max-age=3600');
+  },
+});
+```
+
+With `@fastify/multipart`, `request.saveRequestFiles()` now resolves to an object that holds the saved files and the text fields, instead of an array of files:
+
+```typescript
+const { files, values } = await request.saveRequestFiles();
+```
+
 #### Lifecycle hook ordering
 
 Lifecycle hooks are now called by component hierarchy level. This can change the execution order of hooks such as `onModuleInit`, `onApplicationBootstrap`, and the shutdown hooks when multiple providers or modules depend on one another.
