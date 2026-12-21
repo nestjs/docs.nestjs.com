@@ -104,7 +104,7 @@ If you don't use the [Nest CLI](/cli/overview), the configuration is slightly mo
 First, install the required packages:
 
 ```bash
-$ npm i --save-dev webpack webpack-cli webpack-node-externals ts-loader run-script-webpack-plugin
+$ npm i --save-dev webpack webpack-cli webpack-node-externals ts-loader@9 run-script-webpack-plugin
 ```
 
 > info **Hint** If you use **Yarn Berry** (not classic Yarn), install the `webpack-pnp-externals` package instead of `webpack-node-externals`.
