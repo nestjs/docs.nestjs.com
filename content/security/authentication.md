@@ -4634,12 +4634,35 @@ To sign a test user in without going through a sign-in route, `SessionService.cr
 - **Build the verification and reset pages to POST the token**, and serve them from `APP_URL`. Email scanners follow the links with GET requests; a page that used the token on load would let them spend it.
 - **Keep `forgot` from revealing anything.** Answer it the same way whatever happens, as the [`forgot` route](/security/authentication#reset-forgotten-passwords) does, and don't `await` `request()`. Sign-up still answers 409 for an address that has an account; if that matters to you, answer sign-up the same way too, and email the owner instead.
 - **Register the production redirect URI** with Google, and set `APP_URL` to the public origin of the application.
-- **Size the servers for scrypt.** Each hash at the default cost takes 128 MiB, on the libuv threadpool (four threads unless you set `UV_THREADPOOL_SIZE`). Sign-in bursts queue behind each other; the throttler bounds them.
+- **Size the servers for scrypt.** Each hash at the default cost takes 128 MiB, on the libuv threadpool (four threads unless you set `UV_THREADPOOL_SIZE`). Sign-in bursts queue behind each other; the throttler bounds them. DNS lookups, file access and new Postgres connections use the same threads, so a burst delays them too, unless you limit how many hashes run at once, as shown below this list.
 - **Use shared storage for the throttler**, such as Redis. Its default storage counts in each process's memory, so every instance counts on its own and a restart or deploy resets the counts. Enable `trust proxy` behind a proxy. For password guessing spread across many IP addresses, add a third throttler definition whose tracker is the email alone. Give it a limit well above what a customer mistypes in a day, and skip it on routes other than sign-in and token issuing: anyone who knows the address can use it up, and keep the customer from signing in with a password until it resets.
 - **Rotate sessions on privilege changes** with `SignInService.rotateSession()`. After a password change made while signed in, or when a customer turns two-factor authentication on or off, also end their other sessions and refresh tokens: `SessionService.revokeAll()` with the current session as `except`, and `TokenService.revokeAll()`. Whoever knew the old password may still be signed in. A [password reset](/security/authentication#reset-forgotten-passwords) does this for you.
 - **Handle API keys as secrets.** The table keeps only their hashes, and a key is shown once, when it's created: a leaked database gives nobody a key, and a lost key is revoked and replaced, never shown again. Keys expire after a year, so remind their owners to create the next one while the old one still works. Add the `cat_` pattern to your secret scanner (GitHub secret scanning takes custom patterns) to find keys committed to repositories, and revoke them. Requests made with a key emit no events: log the `keyId` from `@CurrentSession()` where you need to know which key did what. A password reset or a sign-out everywhere leaves keys alone: revoke them on those events if they should cut keys off too.
 - **Keep an audit trail.** `AuthenticationEvents` publishes every sign-in and sign-out, second-factor change, reused refresh token, password reset and email verification, on its `events$` stream and on `node:diagnostics_channel`. Store them where your security team can search them. Alert on repeated `mfa-failed` events with `locked: true` (someone who has the password is guessing codes), and on many `password-reset-requested` events without a `userId` from one source (someone is probing for accounts), and on `session-touch-failed` events, which mean the session store is refusing writes.
 - **Import `AuthenticationModule` before `AuthorizationModule`** if you add `@nestjs/authorization`. Global guards run in import order, and authorization needs the user that authentication sets. The other order fails at startup. `@nestjs/authorization` denies a handler that declares no check, and counts `@Public()` as one: a public route needs no `@Can.Anyone()`.
+
+To keep threads free during a sign-in burst, run fewer hashes at once than the threadpool has threads, for example with [p-limit](https://github.com/sindresorhus/p-limit):
+
+```typescript
+@@filename(src/auth/limited-password-hasher)
+import { PasswordHasher } from '@nestjs/authentication';
+import pLimit from 'p-limit';
+
+export class LimitedPasswordHasher extends PasswordHasher {
+  private readonly hasher = new PasswordHasher();
+  private readonly limit = pLimit(2);
+
+  hash(password: string) {
+    return this.limit(() => this.hasher.hash(password));
+  }
+
+  verify(password: string, encoded: string | null | undefined) {
+    return this.limit(() => this.hasher.verify(password, encoded));
+  }
+}
+```
+
+Register it with `provide: PasswordHasher` and `useClass: LimitedPasswordHasher` in the module whose services inject `PasswordHasher`. Call the inner hasher, not `super`: `verify()` calls itself, so a limit around `super.verify()` can wait for itself forever. If you set the `password` option, pass the same values to `super()` and to the inner hasher. Password resets use the module's own hasher, unless the handler's `hashPassword()` calls this one.
 
 #### The store contract
 
