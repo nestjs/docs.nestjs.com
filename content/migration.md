@@ -64,6 +64,7 @@ In practice, this means:
 - Many existing CommonJS applications continue to work without a full rewrite
 - Review custom bootstrapping scripts, build tooling, and test runners if they make assumptions about CommonJS-only packages
 - If you maintain a custom bundler or runtime configuration, make sure it matches the module format your project actually uses
+- In a CommonJS application, `@nestjs/axios` loads the ESM build of `axios`, while your own `axios` import loads the CommonJS build. For errors from `HttpService`, use `axios.isAxiosError(error)` instead of `instanceof AxiosError`. Set defaults in `HttpModule.register()` and interceptors on `httpService.axiosRef`, because the global `axios.defaults` and `axios.interceptors` no longer reach `HttpService`.
 
 For new projects, the CLI now lets you choose between a CommonJS and an ESM project layout.
 
