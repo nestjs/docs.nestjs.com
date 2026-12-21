@@ -200,13 +200,13 @@ Also review any custom serializers or deserializers. Nest now serializes NATS pa
 
 #### Fastify plugins
 
-If your application runs on the `FastifyAdapter` and uses `@fastify/static` or `@fastify/multipart`, move them to v10. Nest v12 doesn't accept older releases, so npm reports a peer dependency conflict when it finds one. Once your Nest packages are on v12, install the plugins you use:
+Nest v12 only supports v10 of `@fastify/static` and `@fastify/multipart`. Once your Nest packages are on v12, upgrade the ones you use:
 
 ```bash
 $ npm i @fastify/static@10 @fastify/multipart@10
 ```
 
-Version 10 of each plugin also changes one API. The `setHeaders` callback of `useStaticAssets()` now receives the Fastify reply instead of the raw response, so replace `res.setHeader()` with `reply.header()`:
+In `@fastify/static` v10, the `setHeaders` callback of `useStaticAssets()` receives the Fastify reply instead of the raw response, so call `reply.header()` instead of `res.setHeader()`:
 
 ```typescript
 app.useStaticAssets({
@@ -217,10 +217,10 @@ app.useStaticAssets({
 });
 ```
 
-With `@fastify/multipart`, `request.saveRequestFiles()` now resolves to an object that holds the saved files and the text fields, instead of an array of files:
+In `@fastify/multipart` v10, `request.saveRequestFiles()` no longer resolves to an array. Read the files from the `files` property:
 
 ```typescript
-const { files, values } = await request.saveRequestFiles();
+const { files } = await request.saveRequestFiles();
 ```
 
 #### Lifecycle hook ordering
