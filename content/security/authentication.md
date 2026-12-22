@@ -2617,7 +2617,7 @@ async attemptMagicLinkCodes(key: string): Promise<MagicLinkCodeRecord[]> {
 }
 ```
 
-With TypeORM, count with `purpose: record.purpose ?? IsNull()`: TypeORM drops an `undefined` condition, and would count every code of the address. Leave a null `purpose` out of the records there too. A store that doesn't keep `purpose` still works, and neither kind of code is accepted in place of the other, but the sign-in and reset codes of an address then share one cap.
+With TypeORM, count with `purpose: record.purpose ?? IsNull()`: an `undefined` condition throws by default, and counts every code of the address where TypeORM is set to ignore it. Leave a null `purpose` out of the records there too. A store that doesn't keep `purpose` still works, and neither kind of code is accepted in place of the other, but the sign-in and reset codes of an address then share one cap.
 
 `codePurposes: true` adds the cases for it to the contract suite:
 
