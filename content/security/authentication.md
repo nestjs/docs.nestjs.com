@@ -30,6 +30,7 @@ These are the endpoints you'll build, and the section that adds each one:
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
 | `POST /auth/magic-link/code`, `POST /auth/token/code` | [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) |
 | `POST /auth/magic-link/hand-off`, `POST /auth/token/handoff` | [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app) |
+| `POST /auth/password/reset/code` | [Add a code to the password reset email](/security/authentication#add-a-code-to-the-password-reset-email) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
 
@@ -795,6 +796,7 @@ export class PasswordResetController {
 - A link works once, for an hour (`passwordReset.ttl`), and only while the account still has the address and the password it had when the link was sent.
 - `reset()` stores the new password's hash, invalidates the customer's other reset links, and ends every session of the account, and every refresh token once the application [issues them](/security/authentication#issue-tokens-to-the-mobile-app), so whoever knew the old password is signed out everywhere. [API keys](/security/authentication#issue-api-keys-to-partners) live in your own table and stay valid: to cut them off too, revoke them on the `password-reset` event. A password that is empty or over 4 KiB gets `null` without spending the link, so the customer can try again. With `signIn: true`, it then signs the customer in on this browser through `SignInService`, so a customer with [two-factor authentication](/security/authentication#add-two-factor-authentication) still has to enter a code.
 - The link proves the address too, so `reset()` marks it verified, through your `markVerified()`. That also rescues an account that someone else signed up for with the customer's address: the reset replaces the stranger's password and signs them out.
+- For a customer who reads the email on another device, or a client with no page for the link, the email can carry a short code too: see [Add a code to the password reset email](/security/authentication#add-a-code-to-the-password-reset-email).
 
 With the Zod schemas:
 
@@ -2479,6 +2481,152 @@ async consumeHandoff(id: string): Promise<HandoffRecord | undefined> {
 ```
 
 Add `typeof handoffs` to the tables `trim()` accepts. With TypeORM, the three are an `insert()`, a `findOneBy()` and the same `DELETE ... RETURNING` as `consumeMagicLink()`. The contract suite checks the `handoffs` contract only when you list it, like `magicLinkCodes`: return the store as `handoffs` from `emptyStore()`, add the table to what it truncates, and name the contract.
+
+#### Add a code to the password reset email
+
+A reset link has the same gap as a magic link: the mail is read on the phone while the customer waits at the laptop, or the mobile app has no page for the link to open. With `code` set, each reset email also carries a short code, which the customer types where they asked for the reset, together with the new password:
+
+```typescript
+@@filename(src/app.module)
+AuthenticationModule.forRootAsync({
+  useFactory: () => ({
+    // ...
+    passwordReset: { url: `${process.env.APP_URL}/reset-password`, code: true },
+  }),
+}),
+```
+
+The handler's `send()` now gets the code with the link. As with sign-in codes, choose the template by whether there is one: an address that already has three reset codes waiting gets the link alone.
+
+```html
+@@filename(src/mail/templates/password-reset-code.html)
+<p>Your password reset code is <strong>{{ '{' }}{{ '{' }} code {{ '}' }}{{ '}' }}</strong>.</p>
+<p>Or <a href="{{ '{' }}{{ '{' }} url {{ '}' }}{{ '}' }}">choose a new password with this link</a>.</p>
+<p>One of them works, once, within an hour. If it wasn't you, ignore this email: your password stays as it is.</p>
+```
+
+```typescript
+@@filename(src/auth/password-reset.mailer)
+@Injectable()
+export class PasswordResetMail implements Mailable<PasswordResetLink> {
+  render({ url, code }: PasswordResetLink) {
+    return {
+      subject: code ? `${code} is your password reset code` : 'Reset your password',
+      template: code ? 'password-reset-code' : 'password-reset',
+      context: { url, code },
+    };
+  }
+}
+```
+
+The route takes the address the customer asked with, the code, and the new password, under the sign-up rules:
+
+```typescript
+@@filename(src/auth/auth.dto)
+export class ResetPasswordWithCodeDto extends EmailDto {
+  @IsString()
+  code: string;
+
+  @IsString()
+  @MinLength(12)
+  @MaxLength(128)
+  password: string;
+}
+```
+
+```typescript
+@@filename(src/auth/auth.schemas)
+export const resetPasswordWithCodeSchema = emailSchema.extend({
+  code: z.string(),
+  password: z.string().min(12).max(128),
+});
+export type ResetPasswordWithCodeDto = z.infer<typeof resetPasswordWithCodeSchema>;
+```
+
+```typescript
+@@filename(src/auth/password-reset.controller)
+// The code from the email, typed in the browser that asked for it, and the new password.
+@Post('reset/code')
+@HttpCode(200)
+async resetWithCode(@Body() body: ResetPasswordWithCodeDto) {
+  const result = await this.passwordResetService.resetWithCode(body.email, body.code, body.password, { signIn: true });
+  if (!result) {
+    throw new BadRequestException('Invalid or expired code');
+  }
+  return { mfaRequired: result.signedIn?.session.mfa === 'pending' };
+}
+```
+
+`resetWithCode()` does everything [`reset()`](/security/authentication#reset-forgotten-passwords) does once it has the right code: it ends the account's sessions and refresh tokens, invalidates its other reset links, and marks the address verified. For a code it refuses, it resolves `null`, with a `password-reset-refused` event that says why. The code of the `forgot` route stays as it is.
+
+- **One email resets once.** The code and the link spend each other. When a step fails before the new password is stored, such as a `validateNewPassword()` of your handler that refuses the password, both work again, and the guess isn't counted.
+- **The limits are those of [sign-in codes](/security/authentication#add-a-sign-in-code-to-the-magic-link-email)**: five guesses per code, and three codes waiting per address, counted apart from its sign-in codes. A reset code lives as long as its link, so with the defaults that is 15 guesses at a six-digit code per hour for one address. `code` takes the same object, `{{ '{' }} length, maxAttempts, maxPerEmail {{ '}' }}`.
+- **A code works only in the browser that asked for it.** `request()` sets a transaction cookie, `__Host-password_reset_tx`, for every address, so the cookie doesn't reveal who has an account. Without that cookie, `resetWithCode()` throws a `PasswordResetError`, which the module answers with a 401 and `not_this_browser`. The link isn't bound, and still opens anywhere. `bindToBrowser: false` lets a code work on any device too.
+- **`forgot` now refuses other origins.** While codes are bound to the browser, `request()` answers 403 to a request from an origin that is neither the API's own nor in `session.trustedOrigins`, whatever the address, so another site's page can't fill the customer's cookie with its own resets.
+- **Someone else can use up an address's codes.** Asking for resets of a customer's address from another browser keeps it at three waiting codes, and the customer's email then carries the link alone, which still works.
+
+The mobile app asks for the email with the same `forgot` route, and sends the transaction cookie back with the code, as it does for [sign-in codes](/security/authentication#add-a-sign-in-code-to-the-magic-link-email). It has no use for a session cookie, so give it a route of its own that leaves `signIn` out, and have it [ask for tokens](/security/authentication#issue-tokens-to-the-mobile-app) with the new password.
+
+Outside an HTTP handler, such as in a WebSocket gateway or a queued job, `request()` has no response to set the cookie on: it logs a warning, and the email carries the link alone. Set `bindToBrowser: false` if that is where your resets start.
+
+Reset codes are kept by the same `magicLinkCodes` contract as sign-in codes, with `purpose` set to `password-reset`. If your store doesn't implement it yet, add the [table and the three methods](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) first. Then give the table a nullable `purpose` column, and generate its migration:
+
+```typescript
+@@filename(src/database/schema)
+export const magicLinkCodes = pgTable(
+  'magic_link_codes',
+  {
+    // ...
+    // NULL for a sign-in code.
+    purpose: text('purpose', { enum: ['password-reset'] }),
+  },
+  (table) => [
+    index('magic_link_codes_key_idx').on(table.key),
+    // Replaces magic_link_codes_email_idx.
+    index('magic_link_codes_email_purpose_idx').on(table.email, table.purpose),
+    index('magic_link_codes_expires_at_idx').on(table.expiresAt),
+  ],
+);
+```
+
+In the store, count the codes of one purpose, and leave the NULL out of the records:
+
+```typescript
+@@filename(src/auth/drizzle-authentication.store)
+async saveMagicLinkCode(record: MagicLinkCodeRecord, maxPerEmail: number): Promise<boolean> {
+  await this.db.insert(magicLinkCodes).values(record);
+  await this.trim(magicLinkCodes, record.createdAt);
+  // A sign-in code has no purpose, and `= NULL` matches nothing.
+  const samePurpose = record.purpose ? eq(magicLinkCodes.purpose, record.purpose) : isNull(magicLinkCodes.purpose);
+  const [{ count }] = await this.db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(magicLinkCodes)
+    .where(and(eq(magicLinkCodes.email, record.email), samePurpose));
+  if (count <= maxPerEmail) return true;
+  await this.db.delete(magicLinkCodes).where(eq(magicLinkCodes.id, record.id));
+  return false;
+}
+
+async attemptMagicLinkCodes(key: string): Promise<MagicLinkCodeRecord[]> {
+  const rows = await this.db
+    .update(magicLinkCodes)
+    .set({ attempts: sql`${magicLinkCodes.attempts} + 1` })
+    .where(eq(magicLinkCodes.key, key))
+    .returning();
+  return rows.map(withoutNulls);
+}
+```
+
+With TypeORM, count with `purpose: record.purpose ?? IsNull()`: an `undefined` condition throws by default, and counts every code of the address where TypeORM is set to ignore it. Leave a null `purpose` out of the records there too. A store that doesn't keep `purpose` still works, and neither kind of code is accepted in place of the other, but the sign-in and reset codes of an address then share one cap.
+
+`codePurposes: true` adds the cases for it to the contract suite:
+
+```typescript
+@@filename(test/drizzle-authentication.store.e2e-spec)
+for (const c of authenticationStoreContract(() => emptyStore(db), { contracts: ['magicLinkCodes'], codePurposes: true, concurrent: true, maxPending: 3 })) {
+  it(c.name, c.run);
+}
+```
 
 #### Let customers manage their sessions
 
@@ -4686,6 +4834,7 @@ The tutorial [wrote the authentication store with Drizzle](/security/authenticat
 | `oidc` | `sessions`, `oidcStates` |
 | `passkey` | `sessions`, `passkeys` |
 | `passwordReset` | `sessions`, `emailTokens` |
+| `passwordReset` with `code` | also `magicLinkCodes` |
 | `emailVerification` | `emailTokens` |
 
 A magic link that signs a browser in needs the `sessions` store too, which the session provider's row already asks for; an application that only [exchanges codes for tokens](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) registers none. Two-factor authentication is off without `mfa`: sign-ins don't read the `mfa` contract. Refresh tokens exist only with `accessToken`, so without it, or with `refreshToken` set to `false`, signing out everywhere and resetting a password end sessions alone. A contract that none of your configured features uses fails at its first read instead of running in memory. `allowInMemoryStorage: true` in the module options accepts the in-memory stores anyway, but then every restart or deploy signs everyone out and forgets enrolled authenticators, and instances don't share any of it.
@@ -4701,7 +4850,7 @@ A magic link that signs a browser in needs the `sessions` store too, which the s
 | `MfaStore` | `claimTotpStep()`, `consumeRecoveryCode()` | a conditional `UPDATE`, a `DELETE`, counting rows | a replayed code must fail |
 | `MfaStore` | `recordMfaFailure()` | an insert, then a count, each committed on its own | a burst of parallel guesses must not all see a low count |
 | `MfaStore` | `saveRecoveryCodes()` | one transaction: delete, then insert | a reader must never see half a batch |
-| `MagicLinkCodeStore` | `saveMagicLinkCode()` | an insert, then a count, each committed on its own | parallel requests must not all slip under the cap of codes per address |
+| `MagicLinkCodeStore` | `saveMagicLinkCode()` | an insert, then a count, each committed on its own | parallel requests must not all slip under the cap of codes per address and purpose |
 | `MagicLinkCodeStore` | `attemptMagicLinkCodes()` | an `UPDATE ... SET attempts = attempts + 1 ... RETURNING` | a burst of parallel guesses must each get their own count |
 | `HandoffStore` | `consumeHandoff()` | a `DELETE ... RETURNING` | one handoff code must not issue tokens twice |
 | `MagicLinkStore`, `OidcStateStore`, `EmailTokenStore` | `consumeMagicLink()`, `consumeOidcState()`, `consumeEmailToken()` | a `DELETE ... RETURNING` | one link must not sign in two browsers, or set two passwords |
@@ -4759,6 +4908,9 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `mfa.pendingTtl` | `'10m'` | How long a session may wait for its second factor. |
 | `emailVerification.url` | required | The page verification links open. `ttl` defaults to `'24h'`. See [Verify email addresses](/security/authentication#verify-email-addresses). |
 | `passwordReset.url` | required | The page reset links open. `ttl` defaults to `'1h'`. See [Reset forgotten passwords](/security/authentication#reset-forgotten-passwords). |
+| `passwordReset.code` | off | `true` emails a code with each reset link. An object sets `length`, `maxAttempts` and `maxPerEmail`, with the ranges and defaults of `magicLink.code`. See [Add a code to the password reset email](/security/authentication#add-a-code-to-the-password-reset-email). |
+| `passwordReset.bindToBrowser` | `true` | With `code`, accept a code only in the browser that requested it. Links aren't bound. |
+| `passwordReset.cookie` | `secure: true` | Attributes of the `__Host-password_reset_tx` transaction cookie. |
 | `magicLink.url` | required | The page magic links open. `ttl` defaults to `'15m'`. See [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in). |
 | `magicLink.bindToBrowser` | `true` | Accept a link only in the browser that requested it. |
 | `magicLink.cookie` | `secure: true` | Attributes of the `__Host-magic_link_tx` transaction cookie. |
@@ -4817,7 +4969,8 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `recovery-codes-generated` | `userId`, `count` | A new batch of recovery codes replaced the old one |
 | `refresh-token-reused` | `userId`, `tokenFamilyId` | A spent refresh token came back, and its family was revoked |
 | `password-reset-requested` | `email`, `userId` (absent for an unknown address) | Someone asked for a reset link |
-| `password-reset` | `userId` | A reset link set a new password |
+| `password-reset` | `userId` | A reset link, or the code sent with it, set a new password |
+| `password-reset-refused` | `reason` (`not-this-browser`, `unknown`, `expired`, `code`, `locked` or `refused`), `email` | A reset code set no password. A refused link has no event |
 | `email-verified` | `userId`, `email` | A verification link was used |
 | `magic-link-refused` | `reason` (`not-this-browser`, `unknown`, `expired`, `refused`, and for a code also `code` or `locked`), `email` | A magic link, or the code sent with it, signed nobody in |
 | `handoff-refused` | `reason` (`unknown`, `expired` or `verifier`), `userId` | A handoff code issued no tokens |
@@ -4838,6 +4991,7 @@ Your subclass implements `findKey(id)`, which returns the key's stored `hash`, i
 | `JwtError` | 401 | none | `Unauthorized` | A token is malformed, badly signed, expired, or for another issuer or audience |
 | `RefreshTokenError` | 401 | none | `Unauthorized` | A refresh token is invalid, expired or reused; `reason` says which |
 | `MagicLinkError` | 401 | `not_this_browser` | `not_this_browser` | A magic link was opened, or its code entered, in another browser than the one that requested it, or after that browser requested five newer ones |
+| `PasswordResetError` | 401 | `not_this_browser` | `not_this_browser` | A password reset code was entered in a browser that holds no reset's transaction cookie |
 | `MfaAlreadyEnrolledError` | 409 | none | `Conflict` | `enroll()` without `replace: true` for a user with a confirmed authenticator |
 | `PasskeyError` | 401 | `passkey_refused` | `passkey_refused` | `verifyRegistration()` refused a new passkey; `reason` says why |
 
@@ -4847,4 +5001,4 @@ When no provider recognises any credentials, the guard answers 401 with `missing
 {"message":"Unauthorized","statusCode":401,"errorCode":"missing_credentials"}
 ```
 
-That covers a request without credentials, a stale or unknown session cookie (which counts as none, so optional routes keep working), and credentials that a route's `providers` doesn't accept. The guard and `TokenService.issue()` also answer 401 with `mfa_required` while a second factor is missing, and 403 with `email_unverified` on `verifiedEmail` routes, each as both `errorCode` and `error`. The OIDC routes answer 400 for a bad or forged callback, 401 when the provider's answer fails verification or a link flow has no signed-in session, 403 when the resolver refuses the account or a link flow is started from another site, 404 for a provider name that isn't configured, and 502 when the provider can't be reached or is misconfigured, such as an endpoint that isn't https or a key set that can't be loaded. `SignInService.signIn()` and `MagicLinkService.create()` answer 403 to a request posted from another origin.
+That covers a request without credentials, a stale or unknown session cookie (which counts as none, so optional routes keep working), and credentials that a route's `providers` doesn't accept. The guard and `TokenService.issue()` also answer 401 with `mfa_required` while a second factor is missing, and 403 with `email_unverified` on `verifiedEmail` routes, each as both `errorCode` and `error`. The OIDC routes answer 400 for a bad or forged callback, 401 when the provider's answer fails verification or a link flow has no signed-in session, 403 when the resolver refuses the account or a link flow is started from another site, 404 for a provider name that isn't configured, and 502 when the provider can't be reached or is misconfigured, such as an endpoint that isn't https or a key set that can't be loaded. `SignInService.signIn()` and `MagicLinkService.create()` answer 403 to a request posted from another origin, and so does `PasswordResetService.request()` while reset codes are bound to the browser.
