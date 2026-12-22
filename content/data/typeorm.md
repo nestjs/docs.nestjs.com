@@ -34,6 +34,8 @@ export class AppModule {}
 
 > warning **Warning** Don't use `synchronize: true` in production; otherwise, you can lose production data. Turning it off there, for example with `synchronize: process.env.NODE_ENV !== 'production'`, isn't enough on its own: production then gets no tables at all. Create its schema with [migrations](/data/typeorm#migrations) instead.
 
+> info **Hint** To use SQLite, install `better-sqlite3` instead of `mysql2`, set `type: 'better-sqlite3'`, and set `database` to a file path or `':memory:'`. SQLite doesn't need the `host`, `port`, `username`, and `password` options.
+
 The `forRoot()` method accepts all the configuration properties supported by the TypeORM [`DataSource` constructor](https://typeorm.io/docs/data-source/data-source-options#common-data-source-options). It also accepts the following extra properties:
 
 <table>
