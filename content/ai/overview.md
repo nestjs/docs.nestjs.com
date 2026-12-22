@@ -306,7 +306,7 @@ Use a dedicated `@ai-sdk/*` package when you need a feature the OpenAI API does 
 | `models.*.pricing` | | `input`, `output` and `cachedInput`: prices per million tokens |
 | `models.*.timeout`, `chunkTimeout`, `retry`, `resilience` | | The model's own policies, which win over `defaults`, as its generation settings do |
 | `defaults.timeout` | `'60s'` | How long an attempt may take; `false` for no limit |
-| `defaults.chunkTimeout` | | How long `streamText()` may wait between two chunks. See [Retries, timeouts and fallback](/ai/models#retries-timeouts-and-fallback) |
+| `defaults.chunkTimeout` | | How long `streamText()` may wait between two chunks; `false` for none. See [Retries, timeouts and fallback](/ai/models#retries-timeouts-and-fallback) |
 | `defaults.retry` | 3 attempts, from `'1s'` | The options of `RetryPolicy`: `attempts`, `backoff` (`delay`, `factor`, `maxDelay`, `jitter`, or a function), `retryIf`; `false` for none |
 | `defaults.resilience` | | A policy, or the name of a `ResilienceService` preset, in place of `retry` and `timeout` |
 | `defaults.maxSteps` | `10` | The model calls one call makes while the model asks for tools, and one durable run (whose own default is `25`) |
