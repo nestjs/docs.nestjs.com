@@ -42,7 +42,7 @@ Each setting resolves independently: the call, then the model's definition, then
 
 | Settings | Set on |
 | --- | --- |
-| `timeout`, `retry`, `resilience` | The call, the model, `defaults` |
+| `timeout`, `chunkTimeout`, `retry`, `resilience` | The call, the model, `defaults` |
 | `maxOutputTokens`, `temperature`, `providerOptions`, `headers` | The call, the model, `defaults` |
 | `maxSteps`, `budget` | The call, `defaults` |
 | `fallback` | The call, the model |
@@ -88,6 +88,8 @@ Model providers fail: they answer 429 when you send too much, 529 when they are 
 - **`timeout`**: a `TimeoutPolicy`, `'60s'` by default, per attempt: until the whole answer for `generateText()` and `generateObject()`, until the first chunk for `streamText()`. The time tools take doesn't count, since the model has answered by then. `false` turns it off.
 - **`retry`**: a `RetryPolicy`, with its options: `attempts` (3 by default, the first included), `backoff` (from `'1s'`, doubling up to `'30s'`; jitter defaults to `full`, except with `factor: 1`, where it defaults to `none`) and `retryIf`. Set `backoff.factor` to `1` to configure a fixed delay. What the provider marks retryable is retried, 408, 409, 429 and 5xx responses and failed connections, and so are timeouts. A `retry-after` header is honored, and one that asks for longer than `backoff.maxDelay` moves on to the fallback instead. `retry: false` turns retries off.
 - **`fallback`**: the models tried, in order, once the model's retries have run out, each under its own policies. A call sets its own with `fallback: ['default']`, or none with `fallback: false`, and `fallbackIf` narrows which failures move on.
+
+`timeout` stops at the first chunk of a stream. `chunkTimeout` (from 1.1.0, and `ai` 7.0.136) limits the wait between two chunks of `streamText()` after that, starting at the first chunk with content. A stream that stalls for longer fails with `AiModelError`, without a retry or a fallback, since part of the answer was sent. It has no default: set it above the longest pause you expect, such as a model that reasons silently. `generateText()` and `generateObject()` ignore it, and `false` turns off one set for the model or in `defaults`.
 
 When no custom `resilience` policy is selected, a call can change its `timeout` and `retry`; it can always set its own `fallback`:
 
