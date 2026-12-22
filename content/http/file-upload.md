@@ -263,6 +263,8 @@ uploadFile(files) {
 }
 ```
 
+To validate these files, pass a `ParseFilePipe`, or a pipe built with `ParseFilePipeBuilder`, to the `@UploadedFiles()` decorator, as for [an array of files](/http/file-upload#validating-an-array-of-files). The validators run against each file of each field, so every field gets the same checks.
+
 #### Any files
 
 To accept files under any field names, use the `AnyFilesInterceptor()` decorator. It accepts an optional `options` object, as described above.
