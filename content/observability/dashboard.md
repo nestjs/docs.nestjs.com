@@ -153,19 +153,25 @@ For an agent that needs to keep asking questions (follow a trace into its logs, 
 
 #### Production numbers in your editor
 
-On paid plans, the **NestJS Observe** extension for VS Code shows the same numbers above the code they describe. A route handler gets a line with its requests an hour, p95, and server errors. A method of a service, a repository, or any other class the SDK instruments gets its calls an hour, average duration, and errors. Hover a method's name for more: p50, client errors, the p95 of the period before, recent errors, and the slowest query. Click a line to open its page in the dashboard.
+On paid plans, **NestJS Observe** for VS Code, WebStorm, and IntelliJ IDEA shows the same numbers above the code they describe. A route handler gets a line with its requests an hour, p95, and server errors. A method of a service, a repository, or any other class the SDK instruments gets its calls an hour, average duration, and errors. Hover a method's name for more: p50, client errors, the p95 of the period before, recent errors, and the slowest query. Click a line to open its page in the dashboard.
 
 <figure><img src="https://www.observe.nestjs.com/docs/editor/hover.webp" alt="Requests and p95 above each route in VS Code" /></figure>
 
-Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nestjs.observe 'NestJS Observe for VS Code'), or from a terminal:
+In VS Code, install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nestjs.observe 'NestJS Observe for VS Code'), or from a terminal:
 
 ```bash
 $ code --install-extension nestjs.observe
 ```
 
-Then open your service's folder and run **NestJS Observe: Sign In** from the Command Palette. Your browser asks you to approve read-only access, and the extension finds your application by name. **Observe** in the status bar switches the time range between 1 hour, 24 hours, and 7 days.
+Then open your service's folder and run **NestJS Observe: Sign In** from the Command Palette.
 
-Your code never leaves your machine: no code, file names, folder names, or values are sent. The extension reads the open file locally and sends the names of its classes, the paths its routes may have, the method you hover with its class and route, and the project, application, and time range you chose. A method with no line has no data in the time range, or its calls weren't recorded, so a missing line never means the method is unused. See [Editor extension](https://www.observe.nestjs.com/documentation/editor 'NestJS Observe editor extension') for everything it sends and for what to check when numbers are missing.
+In WebStorm, or IntelliJ IDEA with JavaScript support (2025.3 or newer), install it from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/37477-nestjs-observe 'NestJS Observe for JetBrains IDEs'), or search for it under **Settings | Plugins | Marketplace**. Open your service's folder, trust the project if the IDE asks, and choose **Tools | NestJS Observe | Sign In**. The hover keeps the documentation the IDE already shows and adds the numbers below it.
+
+<figure><img src="https://www.observe.nestjs.com/docs/editor/webstorm-hover.webp" alt="Requests and p95 above each route in WebStorm, with a hover open on one of them" /></figure>
+
+In either editor, your browser asks you to approve read-only access, and your application is found by name. **Observe** in the status bar switches the time range between 1 hour, 24 hours, and 7 days.
+
+Your code never leaves your machine: no code, file names, folder names, or values are sent. The open file is read locally, and what is sent is the names of its classes, the paths its routes may have, the method you hover with its class and route, and the project, application, and time range you chose. A method with no line has no data in the time range, or its calls weren't recorded, so a missing line never means the method is unused. See [Editor extension](https://www.observe.nestjs.com/documentation/editor 'NestJS Observe editor extension') for everything it sends and for what to check when numbers are missing.
 
 #### Alerts
 
