@@ -30,6 +30,7 @@ These are the endpoints you'll build, and the section that adds each one:
 | `POST /auth/magic-link`, `POST /auth/magic-link/consume` | [Add magic-link sign-in](/security/authentication#add-magic-link-sign-in) |
 | `POST /auth/magic-link/code`, `POST /auth/token/code` | [Add a sign-in code to the magic-link email](/security/authentication#add-a-sign-in-code-to-the-magic-link-email) |
 | `POST /auth/magic-link/hand-off`, `POST /auth/token/handoff` | [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app) |
+| `GET /auth/oidc/google/login`, for the mobile app | [Hand a Google sign-in to the mobile app](/security/authentication#hand-a-google-sign-in-to-the-mobile-app) |
 | `POST /auth/password/reset/code` | [Add a code to the password reset email](/security/authentication#add-a-code-to-the-password-reset-email) |
 | `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `POST /auth/sign-out`, `POST /auth/sign-out-everywhere`, `POST /auth/token/revoke` | [Let customers manage their sessions](/security/authentication#let-customers-manage-their-sessions) |
 | `POST /auth/api-keys`, `GET /auth/api-keys`, `DELETE /auth/api-keys/:id` | [Issue API keys to partners](/security/authentication#issue-api-keys-to-partners) |
@@ -2481,6 +2482,54 @@ async consumeHandoff(id: string): Promise<HandoffRecord | undefined> {
 ```
 
 Add `typeof handoffs` to the tables `trim()` accepts. With TypeORM, the three are an `insert()`, a `findOneBy()` and the same `DELETE ... RETURNING` as `consumeMagicLink()`. The contract suite checks the `handoffs` contract only when you list it, like `magicLinkCodes`: return the store as `handoffs` from `emptyStore()`, add the table to what it truncates, and name the contract.
+
+#### Hand a Google sign-in to the mobile app
+
+"Sign in with Google" in the mobile app goes through the system browser too: Google refuses to show its sign-in page inside an app's own web view. The handoff from the previous section takes the customer back to the app, with the same `handoff` options and the same `POST /auth/token/handoff` route. Only the login route changes, to pass on what the app put in the URL:
+
+```typescript
+@@filename(src/auth/oidc.controller)
+import { OidcService, Public, type HandoffRequest } from '@nestjs/authentication';
+// ...
+@Get(':provider/login')
+@Redirect()
+login(
+  @Param('provider') provider: string,
+  @Query() query: Record<string, string | undefined>,
+) {
+  return this.oidcService.start(provider, {
+    redirectTo: query.redirectTo,
+    link: query.link === 'true',
+    handoff: handoffFrom(query),
+  });
+}
+// ...
+
+// What the mobile app adds to the login's URL; the web app's button adds nothing.
+function handoffFrom(query: Record<string, string | undefined>): HandoffRequest | undefined {
+  if (!query.redirect_uri) {
+    return undefined;
+  }
+  return { redirectUri: query.redirect_uri, codeChallenge: query.code_challenge ?? '', state: query.state };
+}
+```
+
+The app makes its verifier and challenge as before, and opens the login in the system browser (`ASWebAuthenticationSession` on iOS, a Custom Tab on Android):
+
+```typescript
+const login = new URL('https://example.com/auth/oidc/google/login');
+login.searchParams.set('redirect_uri', 'https://app.example.com/signed-in');
+login.searchParams.set('code_challenge', codeChallenge);
+login.searchParams.set('state', state);
+openInSystemBrowser(login.toString());
+```
+
+The callback route stays as it is. After Google, `finish()` calls `resolveUser()` as for the web app, then redirects to `https://app.example.com/signed-in?code=...&state=...` instead of starting a session, and the app exchanges the code with its verifier.
+
+- **A bad request stops before Google.** `start()` answers 400 to a callback URL that isn't listed, or to a challenge that isn't an `S256` one. It refuses `handoff` with `link: true` too, since linking keeps the session that asked for it.
+- **The app hears about a cancelled sign-in.** When the customer cancels at Google, the app is opened with `?error=access_denied&state=...`. A customer that `resolveUser()` refuses gets its 403 in the browser, as on the web.
+- **The second factor and the events work as for a magic link.** The exchange asks for the second factor, and its `sign-in` event has `oidc:google` as its `method`.
+- **Anyone can start a login with their own challenge**, by getting a customer to open its URL. As with magic links, the callback URL alone then decides who receives the code, so prefer an `https:` link your app has claimed.
 
 #### Add a code to the password reset email
 
