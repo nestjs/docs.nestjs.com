@@ -114,9 +114,10 @@ McpModule.forRootAsync({
 | --- | --- | --- |
 | `name`, `version` | | Required. The server's identity, sent to clients |
 | `title`, `description`, `websiteUrl`, `icons` | | More of it, for clients to show |
-| `instructions` | | How the model should use the server |
+| `instructions` | | How the model should use the server: a string, or (1.1.0 or later) a function of what each server is built for, as `filter` receives, e.g. to describe only the data a token reaches |
 | `include` | every module | The modules whose providers are searched for tools, resources and prompts |
 | `filter` | every primitive | Picks the primitives each request or connection is served. See [Per-request visibility](/mcp/primitives#per-request-visibility) |
+| `extensions` | | MCP extensions, such as `io.modelcontextprotocol/tasks`, passed to the SDK's server (experimental there), or a function that picks them as `filter` does. Each `setup` runs per HTTP request (per connection over stdio), so keep state such as a task store in a provider. What they register runs outside guards, interceptors, pipes and filters, and `filter` doesn't see it. Needs 1.1.0 or later and `@modelcontextprotocol/server` 2.5.0 or later |
 | `path` | `'mcp'` | The HTTP endpoint's route. `false` for none. Top level of `forRootAsync()` |
 | `endpointVersion` | | The endpoint's version, with versioning enabled. Top level of `forRootAsync()` |
 | `decorators` | `[]` | Class decorators applied to the endpoint's controller. Top level of `forRootAsync()` |
