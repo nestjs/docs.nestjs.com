@@ -89,7 +89,15 @@ Model providers fail: they answer 429 when you send too much, 529 when they are 
 - **`retry`**: a `RetryPolicy`, with its options: `attempts` (3 by default, the first included), `backoff` (from `'1s'`, doubling up to `'30s'`; jitter defaults to `full`, except with `factor: 1`, where it defaults to `none`) and `retryIf`. Set `backoff.factor` to `1` to configure a fixed delay. What the provider marks retryable is retried, 408, 409, 429 and 5xx responses and failed connections, and so are timeouts. A `retry-after` header is honored, and one that asks for longer than `backoff.maxDelay` moves on to the fallback instead. `retry: false` turns retries off.
 - **`fallback`**: the models tried, in order, once the model's retries have run out, each under its own policies. A call sets its own with `fallback: ['default']`, or none with `fallback: false`, and `fallbackIf` narrows which failures move on.
 
-`timeout` stops at the first chunk of a stream. `chunkTimeout` limits the wait between two chunks of `streamText()` after that, starting at the first chunk with content, so a stall right after a thinking block opens isn't caught. A stream that stalls for longer fails with `AiModelError`, without a retry or a fallback, since part of the answer was sent. It has no default: set it above the longest pause you expect, such as a model that reasons silently. It works with any `resilience` policy, `generateText()` and `generateObject()` ignore it, and `false` turns off one set for the model or in `defaults`. It needs `@nestjs/ai` 1.1.0 or later; with `ai` before 7.0.136, the time tools take counts as a pause.
+`timeout` stops at the first chunk of a stream. `chunkTimeout` limits the wait between two chunks of `streamText()` after that, starting at the first chunk with content, so a stall right after a thinking block opens isn't caught. A stream that stalls for longer fails with `AiModelError`, without a retry or a fallback, since part of the answer was sent. It has no default: set it above the longest pause you expect, such as a model that reasons silently or a tool the provider runs. It works with any `resilience` policy, `generateText()` and `generateObject()` ignore it, and `false` turns off one set for the model or in `defaults`. It needs `@nestjs/ai` 1.1.0 or later; with `ai` before 7.0.136, the time tools take counts as a pause.
+
+```typescript
+const answer = this.ai.streamText({
+  prompt: question,
+  timeout: '15s', // Until the first chunk
+  chunkTimeout: '30s', // Between two chunks after it
+});
+```
 
 When no custom `resilience` policy is selected, a call can change its `timeout` and `retry`; it can always set its own `fallback`:
 
