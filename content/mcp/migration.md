@@ -104,7 +104,7 @@ async sayHello({ name }: { name: string }, ctx: McpContext<Request>) {
 | A resource's `({{ '{' }} uri {{ '}' }})` | `ctx.uri`. A resource template's method receives its variables as the input |
 | `{{ '{' }} content {{ '}' }}`, `{{ '{' }} contents {{ '}' }}` and `{{ '{' }} messages {{ '}' }}` results | Returned as they are, or return the value itself and let the module build the result |
 | `@Injectable({{ '{' }} scope: Scope.REQUEST {{ '}' }})` | A singleton provider: read what belongs to the call from `ctx` |
-| `McpRegistryService.registerTool()`, `strategy.registerTool()` | Not supported: declare tools with decorators |
+| `McpRegistryService.registerTool()`, `strategy.registerTool()`, and `removeTool()` | `McpRegistry.register()` with a `host`, `{{ '{' }} replace: true {{ '}' }}` to overwrite, and `unregister()`: see [registering primitives at runtime](/mcp/primitives#registering-primitives-at-runtime). Clients aren't notified of the change |
 
 A resource template, for example:
 

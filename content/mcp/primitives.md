@@ -555,6 +555,57 @@ McpModule.forRootAsync({
 
 > info **Hint** A client keeps the list it fetched, so a change in what `filter` returns (a flag turned on) shows once it lists the tools again.
 
+#### Registering primitives at runtime
+
+Decorators declare the primitives you know when you write the code. Some only exist at runtime: the store's admin switches shipping carriers on and off, and each carrier that is on gets a tracking tool. Inject `McpRegistry` and add them with `register()`:
+
+```typescript
+@@filename(shipping/carrier.tools)
+import { Injectable } from '@nestjs/common';
+import { McpRegistry } from '@nestjs/mcp';
+import * as z from 'zod';
+import { CarriersService, type Carrier } from './carriers.service.js';
+
+@Injectable()
+export class CarrierTools {
+  constructor(
+    private readonly registry: McpRegistry,
+    private readonly carriers: CarriersService,
+  ) {}
+
+  enable(carrier: Carrier) {
+    this.registry.register(
+      {
+        kind: 'tool',
+        name: `track-${carrier.id}`,
+        host: CarrierTools,
+        handler: ({ trackingNumber }: { trackingNumber: string }) =>
+          this.carriers.track(carrier.id, trackingNumber),
+        options: {
+          description: `Track a ${carrier.name} parcel by its tracking number`,
+          inputSchema: z.object({ trackingNumber: z.string() }),
+          annotations: { readOnlyHint: true },
+        },
+      },
+      { replace: true },
+    );
+  }
+
+  disable(carrier: Carrier) {
+    this.registry.unregister('tool', `track-${carrier.id}`);
+  }
+}
+```
+
+- A registration is checked as a decorated method is, and its `handler` runs as `(input, ctx)` through the guards, interceptors, pipes and exception filters of the `host` class and the global ones. The `host` must be a singleton provider of the application. `kind` can also be `'resource'`, `'resource-template'` or `'prompt'`, with the options of the matching decorator.
+- `McpModule` exports `McpRegistry`: inject it in a module that imports `McpModule.forRoot()`, or pass `isGlobal: true`.
+- A name that is already taken is an error (for a resource, a URI that is already served). With `{{ '{' }} replace: true {{ '}' }}`, the new definition takes the place of the one added with `register()`, or is added when there is none. `unregister()` removes it, and returns `false` when there is nothing to remove. Resources may share a name, so both act on every resource added with `register()` under it.
+- Replacing or unregistering a decorated method throws. Leave it out with [`filter`](/mcp/primitives#per-request-visibility) instead.
+- Changes reach the servers built from then on, so each HTTP request gets them. A stdio process serves one connection, built when the client connects: register what it should serve before then.
+- Called before `McpModule` initializes, from a constructor say, `register()` waits until then, and `unregister()` takes it back.
+
+> info **Hint** `replace` and `unregister()` need `@nestjs/mcp` 1.1.0 or later; `register()` is in 1.0.0. The module sends no `list_changed` notification, so a client sees a change the next time it lists the tools.
+
 #### Decorators
 
 | Decorator | Options | The method is called with |
