@@ -173,7 +173,7 @@ The template is logic-less. It has values, `#if`, `#unless` and `#each` blocks, 
 
 Double braces escape the value. A product named `Feather wand toy <limited edition>` becomes `Feather wand toy &lt;limited edition&gt;`, and the customer's name can't inject markup. Two rules make it hard to get wrong:
 
-- Escaping protects element content and quoted attribute values, so those are the only places a double-braced value may go. A value inside a tag anywhere else is a compile error: `href=` followed directly by the value, or a value standing between attributes. Escaping can't protect either place (unquoted, a space in the value would start a new attribute). Quote attribute values, as the link above does.
+- Escaping protects element content and quoted attribute values, so those are the only places a double-braced value may go. A value inside a tag anywhere else is a compile error: `href=` followed directly by the value, or a value standing between attributes. Escaping can't protect either place (unquoted, a space in the value would start a new attribute). Quote attribute values, as the link above does. A partial's values are checked where the partial is included, so the same rule holds across partials, and an HTML template wrapped in the layout must end in element content, not inside a tag, a comment or a `<style>` element.
 - Triple braces insert a value as it is, for HTML you produced yourself. In this tutorial, only the layout's `body` needs them.
 
 A missing value renders as nothing, as in Handlebars. Inside `#each`, `this` is the item, `@index`, `@first` and `@last` describe its position, and a name the item doesn't have is looked up in the template's context, so a row can show a value from outside the list. A template that doesn't compile fails the mail with a permanent `MailTemplateError`, which names the file and the position:
@@ -1358,7 +1358,7 @@ The syntax is a subset of Handlebars:
   </tr>
 </table>
 
-There are no helpers and no expressions. Values are read from the context's own properties, never from a prototype, and functions aren't called. Anything else between double braces, a block that is never closed, and a double-braced value inside a tag but outside a quoted attribute value fail with `MailTemplateError`, which has the `file`, the `line` and the `column`.
+There are no helpers and no expressions. Values are read from the context's own properties, never from a prototype, and functions aren't called. Anything else between double braces, a block that is never closed, and a double-braced value inside a tag but outside a quoted attribute value fail with `MailTemplateError`, which has the `file`, the `line` and the `column`. That check runs with the partials in place, and an HTML template wrapped in the layout fails when it ends inside a tag, a comment or a raw text element such as `<style>`.
 
 ##### Send options
 
