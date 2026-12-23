@@ -624,7 +624,8 @@ Since the file is never buffered, a few rules apply:
 
 - Text fields must precede the file in the form. The ones sent before it are available in `req.body` (`@Body()`), while the parts that follow the file are not parsed.
 - Only one file is accepted, in the given field. A file in any other field fails the request with a `400 Unexpected file field` response.
-- The file size is not known up front, so `MaxFileSizeValidator` doesn't apply, and neither does the magic number check of `FileTypeValidator` (set its `skipMagicNumbersValidation` option to `true` to compare the client-provided mime type only). The `fileSize` limit is still enforced: once it is exceeded, the stream errors with a `PayloadTooLargeException`.
+- Starting with NestJS v12.8, `FileTypeValidator` checks the magic number at the start of the stream before the route handler runs, and the handler still receives the whole file. In earlier versions, set its `skipMagicNumbersValidation` option to `true` to compare the client-provided mime type only.
+- The file size is not known up front, so `MaxFileSizeValidator` doesn't apply. The `fileSize` limit is still enforced: once it is exceeded, the stream errors with a `PayloadTooLargeException`.
 - Whatever the route handler leaves unread is discarded before the response is sent, so that the client can finish uploading. When the handler returns a `StreamableFile` (which may be the upload itself), the rest of the upload is discarded once the response has been sent instead. For this reason, a handler that responds with a `StreamableFile` of something other than the upload should read the upload first - otherwise, a client that is still uploading over a connection that is not kept alive may fail with an `EPIPE` or `ECONNRESET` error.
 
 ##### Differences from Multer
