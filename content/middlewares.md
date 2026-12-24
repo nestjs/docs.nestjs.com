@@ -327,7 +327,7 @@ export class AuthMiddleware implements NestMiddleware {
     if (!user) {
       throw new UnauthorizedException();
     }
-    req['user'] = user;
+    (req as Request & { user: unknown }).user = user;
     next();
   }
 }

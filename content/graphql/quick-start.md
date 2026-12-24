@@ -87,9 +87,11 @@ With the Apollo driver, these options are forwarded to the `ApolloServer` constr
 The `context` option is a factory that builds the GraphQL execution context for each request. Use it to expose the underlying request and response objects to your resolvers:
 
 ```typescript
+import type { Request, Response } from 'express';
+
 GraphQLModule.forRoot<ApolloDriverConfig>({
   driver: ApolloDriver,
-  context: ({ req, res }) => ({ req, res }),
+  context: ({ req, res }: { req: Request; res: Response }) => ({ req, res }),
 }),
 ```
 

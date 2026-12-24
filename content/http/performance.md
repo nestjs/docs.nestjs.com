@@ -196,8 +196,10 @@ When you use the `FastifyAdapter`, Nest uses Fastify as the **HTTP provider**. T
 Fastify handles redirect responses slightly differently than Express. To redirect with Fastify, set the status code with `status()`, then call `redirect()` with the URL:
 
 ```typescript
+import type { FastifyReply } from 'fastify';
+
 @Get()
-index(@Res() res) {
+index(@Res() res: FastifyReply) {
   res.status(302).redirect('/login');
 }
 ```
@@ -250,9 +252,17 @@ This differs from Express in a few ways that matter when porting middleware:
 Use the `@RouteConfig()` decorator to apply Fastify's [route config](https://fastify.dev/docs/latest/Reference/Routes/#config) feature.
 
 ```typescript
+import type { FastifyRequest } from 'fastify';
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    output?: string;
+  }
+}
+
 @RouteConfig({ output: 'hello world' })
 @Get()
-index(@Req() req) {
+index(@Req() req: FastifyRequest) {
   return req.routeOptions.config.output;
 }
 ```

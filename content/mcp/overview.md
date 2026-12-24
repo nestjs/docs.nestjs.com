@@ -98,11 +98,11 @@ McpModule.forRootAsync({
   inject: [ConfigService, IdentityProviderTokenVerifier],
   useFactory: (config: ConfigService, verifier: IdentityProviderTokenVerifier) => ({
     name: 'cat-store',
-    version: config.get('VERSION'),
+    version: config.getOrThrow('VERSION'),
     auth: {
       verifier,
-      resource: config.get('MCP_RESOURCE'),
-      authorizationServers: [config.get('IDENTITY_PROVIDER_URL')],
+      resource: config.getOrThrow('MCP_RESOURCE'),
+      authorizationServers: [config.getOrThrow('IDENTITY_PROVIDER_URL')],
     },
   }),
 }),

@@ -72,13 +72,14 @@ So far, interfaces have only let you share field definitions with your objects. 
 
 ```typescript
 import { Args, Info, Parent, ResolveField, Resolver } from '@nestjs/graphql';
+import type { GraphQLResolveInfo } from 'graphql';
 
-@Resolver((type) => Character) // Reminder: Character is an interface
+@Resolver(() => Character) // Reminder: Character is an interface
 export class CharacterInterfaceResolver {
   @ResolveField(() => [Character])
   friends(
-    @Parent() character, // Resolved object that implements Character
-    @Info() { parentType }, // Type of the object that implements Character
+    @Parent() character: Character, // Resolved object that implements Character
+    @Info() { parentType }: GraphQLResolveInfo, // Type of the object that implements Character
     @Args('search', { type: () => String }) searchTerm: string,
   ) {
     // Get character's friends
@@ -117,7 +118,7 @@ Interfaces require an extra `__resolveType` field in the resolver map to determi
 @Resolver('Character')
 export class CharactersResolver {
   @ResolveField()
-  __resolveType(value) {
+  __resolveType(value: any) {
     if ('age' in value) {
       return 'Person';
     }

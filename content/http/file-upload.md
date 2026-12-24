@@ -294,7 +294,7 @@ To accept `multipart/form-data` without allowing file uploads, use the `NoFilesI
 ```typescript
 @Post('upload')
 @UseInterceptors(NoFilesInterceptor())
-handleMultiPartData(@Body() body) {
+handleMultiPartData(@Body() body: Record<string, unknown>) {
   console.log(body)
 }
 ```
@@ -606,14 +606,17 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
   FileStreamInterceptor,
-  MultipartFileStream,
+  type MultipartFileStream,
 } from '@nestjs/platform-fastify/multipart';
 
 @Post('upload')
 @UseInterceptors(
   FileStreamInterceptor('file', { limits: { fileSize: 1024 * 1024 * 1024 } }),
 )
-async uploadFile(@UploadedFile() file: MultipartFileStream, @Body() body) {
+async uploadFile(
+  @UploadedFile() file: MultipartFileStream,
+  @Body() body: Record<string, unknown>,
+) {
   const path = join('uploads', randomUUID());
   await pipeline(file.stream, createWriteStream(path));
   return { originalname: file.originalname, path, body };
