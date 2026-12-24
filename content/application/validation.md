@@ -36,6 +36,8 @@ export interface ValidationPipeOptions extends ValidatorOptions {
   exceptionFactory?: (errors: ValidationError[]) => any;
   errorFormat?: 'list' | 'grouped';
   maxErrorMessagesLength?: number;
+  validatorPackage?: ValidatorPackage;
+  transformerPackage?: TransformerPackage;
 }
 ```
 
@@ -143,6 +145,16 @@ In addition to these, all `class-validator` options (inherited from the `Validat
     <td><code>maxErrorMessagesLength</code></td>
     <td><code>number</code></td>
     <td>Maximum total length, in characters, of the messages in an error response of the built-in exception factory. The errors past it are left out, and a last message says so. Set to <code>Infinity</code> to lift the limit. A value that isn't a number, such as the <code>NaN</code> that <code>Number()</code> makes of an unset environment variable, gets the default. Defaults to <code>1000000</code>.</td>
+  </tr>
+  <tr>
+    <td><code>validatorPackage</code></td>
+    <td><code>ValidatorPackage</code></td>
+    <td>The package to validate with instead of <code>class-validator</code>, such as a fork of it: an object with a <code>validate()</code> function. Pass the same package to every <code>ValidationPipe</code> and <code>ParseArrayPipe</code> of the application, because Nest uses only one: that of the last pipe created.</td>
+  </tr>
+  <tr>
+    <td><code>transformerPackage</code></td>
+    <td><code>TransformerPackage</code></td>
+    <td>The package to transform with instead of <code>class-transformer</code>, such as a fork of it: an object with the <code>plainToInstance()</code> and <code>classToPlain()</code> functions. As with <code>validatorPackage</code>, pass the same package to every pipe. The <code>ClassSerializerInterceptor</code> accepts this option too.</td>
   </tr>
 </table>
 
