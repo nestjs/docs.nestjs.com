@@ -109,9 +109,10 @@ To enable **Custom Versioning** for your application, create an `extractor` func
 @@filename(main)
 // Example extractor that pulls out a list of versions from a custom header and turns it into a sorted array.
 // This example uses Fastify, but Express requests can be processed in a similar way.
-const extractor = (request: FastifyRequest): string | string[] =>
-  [request.headers['custom-versioning-field'] ?? '']
-     .flatMap(v => v.split(','))
+const extractor = (request: unknown): string | string[] =>
+  String((request as FastifyRequest).headers['custom-versioning-field'] ?? '')
+     .split(',')
+     .map(v => v.trim())
      .filter(v => !!v)
      .sort()
      .reverse()

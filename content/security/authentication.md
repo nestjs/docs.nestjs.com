@@ -4620,12 +4620,18 @@ In GraphQL, that's the `req` on the GraphQL context, so the `context` option mus
 
 ```typescript
 @@filename(src/app.module)
+import type { IncomingMessage } from 'node:http';
+import type { Extra } from 'graphql-ws/use/ws';
+
 GraphQLModule.forRoot<ApolloDriverConfig>({
   driver: ApolloDriver,
   autoSchemaFile: true,
   subscriptions: { 'graphql-ws': true },
   // Over graphql-ws there is no request per operation: the upgrade request stands in for it.
-  context: ({ req, res, extra }) => ({ req: req ?? extra?.request, res }),
+  context: ({ req, res, extra }: { req?: IncomingMessage; res?: unknown; extra?: Extra }) => ({
+    req: req ?? extra?.request,
+    res,
+  }),
   fieldResolverEnhancers: ['guards', 'interceptors'],
 }),
 ```

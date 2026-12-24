@@ -530,7 +530,7 @@ The `@GrpcStreamMethod()` decorator provides the function parameter as an RxJS `
 bidiHello(messages: Observable<any>, metadata: Metadata, call: ServerDuplexStream<any, any>): Observable<any> {
   const subject = new Subject();
 
-  const onNext = message => {
+  const onNext = (message: any) => {
     console.log(message);
     subject.next({
       reply: 'Hello, world!'
@@ -577,7 +577,7 @@ Let's start by implementing `BidiHello`, which supports full-duplex interaction.
 ```typescript
 @GrpcStreamCall()
 bidiHello(requestStream: any) {
-  requestStream.on('data', message => {
+  requestStream.on('data', (message: any) => {
     console.log(message);
     requestStream.write({
       reply: 'Hello, world!'
@@ -595,7 +595,7 @@ Next, implement the `LotsOfGreetings` method.
 ```typescript
 @GrpcStreamCall()
 lotsOfGreetings(requestStream: any, callback: (err: unknown, value: HelloResponse) => void) {
-  requestStream.on('data', message => {
+  requestStream.on('data', (message: any) => {
     console.log(message);
   });
   requestStream.on('end', () => callback(null, { reply: 'Hello, world!' }));

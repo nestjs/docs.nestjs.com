@@ -325,13 +325,15 @@ To check whether the user is authenticated, use the `onConnect` callback functio
 With `graphql-ws`, the `onConnect` callback receives the connection context, including `connectionParams`.
 
 ```typescript
+import type { Context } from 'graphql-ws';
+
 GraphQLModule.forRoot<ApolloDriverConfig>({
   driver: ApolloDriver,
   subscriptions: {
     'graphql-ws': {
-      onConnect: (context: Context<any>) => {
+      onConnect: (context: Context<any, any>) => {
         const { connectionParams, extra } = context;
-        const authToken = connectionParams.authToken;
+        const authToken = connectionParams?.authToken;
         if (!isValid(authToken)) {
           throw new Error('Token is not valid');
         }
@@ -340,7 +342,7 @@ GraphQLModule.forRoot<ApolloDriverConfig>({
       },
     },
   },
-  context: ({ extra }) => {
+  context: ({ extra }: { extra: any }) => {
     // you can now access your additional context value through the extra field
   },
 });
