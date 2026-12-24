@@ -1636,6 +1636,66 @@ Identities are linked by (provider, subject), and the provider is the name, so e
 - **Their provider vouches for whatever address it likes.** It can mark any address as verified, including the address of another customer's user. The resolver above links accounts by verified email. With providers your customers control, link by email only to that customer's own accounts, or not at all.
 - **The issuer is user input.** The package fetches the discovery document, the keys and the tokens from the URLs the configuration names, and nothing keeps those requests off your own network. Check an issuer a customer enters against the providers you support before you store it.
 
+##### Sign in with another provider
+
+A provider that supports OpenID Connect, such as Auth0, GitLab or Keycloak, needs no preset. Add its `issuer` and your client to `providers`, and register the callback URL with the provider. The package reads the endpoints and the keys from the provider's discovery document:
+
+```typescript
+@@filename(src/app.module)
+providers: {
+  // ...
+  keycloak: {
+    issuer: 'https://id.example.com/realms/store',
+    clientId: process.env.KEYCLOAK_CLIENT_ID!,
+    clientSecret: process.env.KEYCLOAK_CLIENT_SECRET!,
+  },
+},
+```
+
+Copy the issuer from the `issuer` field of the document at `<issuer>/.well-known/openid-configuration`. The two must match exactly, including a trailing slash: Auth0's issuers end with one (`https://your-tenant.eu.auth0.com/`), and without it every login gets a 502, `discovery issuer mismatch`. The package sends the client secret in an `Authorization: Basic` header. If the provider expects it in the request body, set `tokenEndpointAuthMethod` to `'client_secret_post'`.
+
+For a provider without OpenID Connect, or to read the profile from its own API, set `kind` to `'oauth2'`, name the endpoints, and turn the API's answer about the user into a profile. For example, with Discord's API:
+
+```typescript
+@@filename(src/app.module)
+providers: {
+  // ...
+  discord: {
+    kind: 'oauth2',
+    clientId: process.env.DISCORD_CLIENT_ID!,
+    clientSecret: process.env.DISCORD_CLIENT_SECRET!,
+    authorizationEndpoint: 'https://discord.com/oauth2/authorize',
+    tokenEndpoint: 'https://discord.com/api/oauth2/token',
+    userinfoEndpoint: 'https://discord.com/api/users/@me',
+    scopes: ['identify', 'email'],
+    profile: (user, { provider }) => ({
+      provider,
+      subject: user.id,
+      email: user.email ?? undefined,
+      emailVerified: user.verified === true,
+      name: user.global_name ?? user.username,
+      claims: user,
+    }),
+  },
+},
+```
+
+Accounts are linked by `subject`, so it must be the provider's permanent id for the user, never a username or an email address. Set `emailVerified` to `true` only when the provider says it checked the address: the resolver above trusts it to link accounts. With a provider that never says so, `profile.emailVerified` is always `false`, and that resolver answers a first sign-in with a 403.
+
+To send the provider more parameters with the login, use `authorizationParams`. For example, `prompt` makes Google show the account picker on every sign-in:
+
+```typescript
+google: {
+  ...google({
+    clientId: process.env.GOOGLE_CLIENT_ID!,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+  }),
+  authorizationParams: { prompt: 'select_account' },
+},
+```
+
+These parameters travel through the browser, which can change them. If you use Google's `hd` to ask for accounts of your company's domain, also check `profile.claims.hd` in `resolveUser()`.
+
 #### Add passkey sign-in
 
 A passkey signs a customer in with their device's fingerprint, face or PIN, with no password to remember or to phish: the browser only uses a passkey on the site it was made for. The package implements WebAuthn on Node.js built-ins. `PasskeyService` makes the options the browser needs and checks what the browser returns; your routes pass the two along.
@@ -4918,7 +4978,7 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `handoff.redirectUris` | required | The callback URLs a sign-in may be handed to, matched exactly: `https:`, `http:` on a loopback address, or a scheme of your app. Needs `accessToken`. See [Hand a magic link to the mobile app](/security/authentication#hand-a-magic-link-to-the-mobile-app). |
 | `handoff.ttl` | `'5m'` | Lifetime of a handoff code. |
 | `oidc.callbackUrl` | required | The public callback URL, with `:provider` in place of the provider's name, or a function of the request that returns it. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
-| `oidc.providers` | required | Provider configurations by name, such as `google()`, `github()` and `microsoft()`, which also takes the directory's `tenant` id, or a function of the name that returns one. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). |
+| `oidc.providers` | required | Provider configurations by name, such as `google()`, `github()` and `microsoft()`, which also takes the directory's `tenant` id, or a function of the name that returns one. See [Add "Sign in with Google"](/security/authentication#add-sign-in-with-google). For any other provider, see [Sign in with another provider](/security/authentication#sign-in-with-another-provider). |
 | `oidc.redirectAfterLogin` | `/` | Where to land when the login had no `redirectTo`. |
 | `oidc.transactionTtl` | `'10m'` | How long a login may take between the redirect and the callback. |
 | `oidc.cookie` | `secure: true` | Attributes of the `__Host-oidc_tx` transaction cookie. |
