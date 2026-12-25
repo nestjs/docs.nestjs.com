@@ -520,6 +520,27 @@ ObserveModule.forRoot({
 
 Telemetry is buffered in the process and shipped on the flush interval rather than inline with each request. Sampling here decides what the SDK _produces_. The dashboard's per-project spend controls (span sampling, rate caps, drop filters) act on what it has already sent, and you can change them without a redeploy.
 
+##### Skipping spans for expected outcomes
+
+A Nest application answers "not found" or "not allowed" by throwing an exception, and each of those requests sends the spans of every method it ran. Every one of those spans [counts toward your usage](/observability/overview#subscribing). `skipSpans` reports such requests without their spans:
+
+```typescript
+ObserveModule.forRoot({
+  // ...
+  skipSpans: [400, 401, 403, 404],
+});
+```
+
+The request is still reported with its route, status code, duration, and user, and so is the exception it failed with. Its waterfall is empty: method calls, manual spans, database queries, and outbound calls are all left out, and so are the errors recorded inside it with [`captureError()`](/observability/manual-instrumentation#capturing-handled-errors).
+
+To decide for each request, pass a function instead. It receives the `protocol`, `operationId`, `method`, `statusCode`, `duration` (in milliseconds), and `errorClass`, and returns `true` to skip the spans:
+
+```typescript
+skipSpans: ({ statusCode, duration }) => statusCode === 404 && duration < 1000,
+```
+
+A GraphQL operation, a microservice message, a gRPC call, or a WebSocket message that fails is judged by its exception: `NotFoundException` counts as 404, while errors that aren't an `HttpException`, such as `RpcException` and `WsException`, count as 500. Jobs always keep their spans.
+
 #### Declaring objectives in code
 
 `@Objective()` states what a route promises next to the handler that has to keep it, and Observe turns each promise into an [SLO](/observability/dashboard#slos). The objective is written, reviewed, and versioned with the route it covers, in the same change:
@@ -572,6 +593,7 @@ All options at a glance. Options listed under `createObserveModule()` must be se
 | `forRoot()`             | `runtimeMetrics`, `runtimeMetricsInterval` | Profiler samples and heartbeat                                       |
 | `forRoot()`             | `forwardLogs`, `redaction`            | Logs streaming and scrubbing                                              |
 | `forRoot()`             | `tracesSampleRate`                    | Fraction (or predicate) of traces to send                                 |
+| `forRoot()`             | `skipSpans`                           | Report expected outcomes, such as 404s, without their spans               |
 | `forRoot()`             | `maxTracesPerBatch`, `flushInterval`  | Batching                                                                  |
 | `forRoot()`             | `spanCollapse`                        | Collapse repeated sibling spans (default threshold `20`, keep slowest `3`) |
 | `forRoot()`             | `shutdownFlushTimeout`                | How long closing the application waits for the final send (default `2000` ms) |
