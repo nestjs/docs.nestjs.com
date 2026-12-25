@@ -4924,7 +4924,7 @@ A family of refresh tokens counts as revoked when any of its tokens is, so a suc
 | `oidc.cookie` | `secure: true` | Attributes of the `__Host-oidc_tx` transaction cookie. |
 | `oidc.discoveryTtl`, `clockTolerance` | `'1h'`, `'30s'` | How long a discovery document is trusted, and the leeway for ID token time claims. |
 | `passkey.rpId`, `rpName` | required | The site's domain, which passkeys are bound to, and the name devices show. See [Add passkey sign-in](/security/authentication#add-passkey-sign-in). |
-| `passkey.origins` | required | The origins whose pages may register passkeys and sign in with them. |
+| `passkey.origins` | required | The origins whose pages may register passkeys and sign in with them. An Android app's origin is `android:apk-key-hash:` followed by the SHA-256 of its signing certificate, in base64url without padding. |
 | `passkey.timeout` | `'5m'` | How long a challenge lasts, and the browser's timeout. |
 | `passkey.userVerification` | `'required'` | Whether the device must verify the customer (fingerprint, face, PIN). `'preferred'` also accepts a device that only checked that someone was present. |
 | `passkey.bindToBrowser` | `true` | Accept a sign-in only in the browser that asked for its options. |
