@@ -691,10 +691,8 @@ Likewise, to read the metadata in handlers annotated with the `@GrpcStreamMethod
 
 To send metadata back from the handler, use the `ServerDuplexStream#sendMetadata()` method (on the third handler argument).
 
-To read metadata from within [call stream handlers](/microservices/grpc#call-stream-handler) (handlers annotated with the `@GrpcStreamCall()` decorator), listen to the `metadata` event on the `requestStream` reference, as follows:
+To read metadata from within [call stream handlers](/microservices/grpc#call-stream-handler) (handlers annotated with the `@GrpcStreamCall()` decorator), read the `metadata` property of the `requestStream` reference, as follows:
 
 ```typescript
-requestStream.on('metadata', (metadata: Metadata) => {
-  const meta = metadata.get('X-Meta');
-});
+const meta = requestStream.metadata.get('X-Meta');
 ```
