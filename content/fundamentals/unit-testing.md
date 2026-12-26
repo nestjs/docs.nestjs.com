@@ -367,7 +367,7 @@ const moduleRef = await Test.createTestingModule({
 
 Each of these methods, in turn, returns the `TestingModuleBuilder` instance, so you can chain them with other methods in the [fluent style](https://en.wikipedia.org/wiki/Fluent_interface). Call `compile()` at the end of the chain to make Nest instantiate and initialize the module.
 
-You may also want to provide a custom logger when the tests run (for example, on a CI server). Use the `setLogger()` method and pass an object that fulfills the `LoggerService` interface to tell the `TestingModuleBuilder` how to log during tests (by default, only "error" logs are written to the console). To assert on what was logged, use the [`CapturingLogger`](/fundamentals/testing#asserting-on-logs).
+You may also want to provide a custom logger when the tests run (for example, on a CI server). Use the `setLogger()` method and pass an object that fulfills the `LoggerService` interface to tell the `TestingModuleBuilder` how to log during tests (by default, only "error" and "fatal" logs are written to the console). To assert on what was logged, use the [`CapturingLogger`](/fundamentals/testing#asserting-on-logs).
 
 The compiled module has several useful methods, as described in the following table:
 

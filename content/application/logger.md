@@ -151,7 +151,7 @@ Each entry has the following fields:
 - `stack`: the stack trace passed to `error()`, when there is one.
 - `params`: the [structured logging params](#structured-logging-params), when any were passed.
 
-As in text mode, `error` entries are written to stderr and all other levels to stdout.
+As in text mode, `error` and `fatal` entries are written to stderr and all other levels to stdout.
 
 #### Structured logging params
 
