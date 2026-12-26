@@ -369,18 +369,6 @@ MulterModule.registerAsync({
 });
 ```
 
-You can also pass `extraProviders` to the `registerAsync()` method. These providers are merged with the module's providers.
-
-```typescript
-MulterModule.registerAsync({
-  imports: [ConfigModule],
-  useClass: ConfigService,
-  extraProviders: [MyAdditionalProvider],
-});
-```
-
-This is useful when the factory function or the class constructor needs additional dependencies.
-
 #### Memory usage and storage
 
 By default, Multer uses its in-memory storage engine (`memoryStorage()`): every uploaded file is read completely into memory and exposed as a `Buffer` on `file.buffer` before your route handler runs. This is convenient for small files (avatars or CSV imports), but each in-flight upload occupies as much memory as its size, so large files or many concurrent uploads can quickly exhaust the memory of your process.
