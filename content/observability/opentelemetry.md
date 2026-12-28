@@ -89,7 +89,7 @@ ObserveModule.forRoot({
 });
 ```
 
-`otlp: true` reads the endpoint, headers, protocol, and service name from the standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME`, and `OTEL_RESOURCE_ATTRIBUTES` variables instead; those variables never turn export on by themselves. The default encoding is `http/protobuf`, and `protocol: 'http/json'` switches to JSON. gRPC isn't supported, so point the endpoint at the backend's HTTP port, 4318 by convention.
+`otlp: true` reads the endpoint, headers, protocol, and service name from the standard `OTEL_EXPORTER_OTLP_*`, `OTEL_SERVICE_NAME`, and `OTEL_RESOURCE_ATTRIBUTES` variables instead; those variables never turn export on by themselves. The default encoding is `http/protobuf`, and `protocol: 'http/json'` switches to JSON. gRPC isn't supported, so point the endpoint at the backend's HTTP port, 4318 by convention. `resourceAttributes` adds attributes to every span, such as `{{ '{' }} 'deployment.environment.name': 'staging' {{ '}' }}`, and `timeoutMillis` sets how long one export may take before it is retried (10 seconds by default).
 
 Each request becomes a server span, under the caller's span when it arrived in a trace, and each queue job a consumer span. The controller, provider, and manual spans under it become internal spans, and database queries and outbound calls client spans; an outbound call's span is the parent of what the next service exports. Errors are recorded as the span's status and an `exception` event, redacted as they are for Observe. A request whose caller sampled its trace out isn't exported.
 
