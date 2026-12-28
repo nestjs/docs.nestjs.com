@@ -26,7 +26,7 @@ import express from 'express';
 async function bootstrap() {
   const app = express();
   app.get('/', (req, res) => res.send('Hello world!'));
-  await new Promise<void>((resolve) => app.listen(3000, resolve));
+  await new Promise<void>((resolve) => app.listen(3000, () => resolve()));
 }
 await bootstrap();
 
