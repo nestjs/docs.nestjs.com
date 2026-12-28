@@ -227,6 +227,21 @@ Here, `health/*splat` also skips the middleware for `/health/ready`. It doesn't 
 
 A path that starts with a parameter, such as `:lang/login`, is matched against the whole path of the request, including the global prefix and the version, so it may exclude more routes than you expect. Start the path with static text where you can. Starting with NestJS v12.7, of the paths that start with a wildcard, only a single wildcard (`*path` or `{{ '{' }}*path{{ '}' }}`) is matched without the global prefix and the version.
 
+With header, media type, or custom [versioning](/http/versioning), an exclusion with a `version` applies only to requests for that version. An exclusion without a `version`, or with `version: VERSION_NEUTRAL`, applies to **every** version of the path, including versions served by another controller. If middleware must still run for those versions, list the ones to exclude:
+
+```typescript
+consumer
+  .apply(AuthMiddleware)
+  .exclude({
+    path: 'cats',
+    method: RequestMethod.GET,
+    version: [VERSION_NEUTRAL],
+  })
+  .forRoutes('*splat');
+```
+
+Here, `AuthMiddleware` is skipped only for requests that don't specify a version. It runs for every request that does, even when the version-neutral route handles it.
+
 #### Functional middleware
 
 The `LoggerMiddleware` class we've been using is minimal: it has no members, no additional methods, and no dependencies. Middleware like this can be defined as a plain function instead of a class. This type of middleware is called **functional middleware**. Let's convert the logger middleware from a class into a function to illustrate the difference:

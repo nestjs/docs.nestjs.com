@@ -114,7 +114,8 @@ app.enableCsrfProtection({
 Exclusions are resolved when the application initializes:
 
 - The [global prefix](/faq/global-prefix) is added, unless the route is excluded from it. If an exclusion matches a path that is excluded from the prefix and has no parameters or wildcards, it also applies to that path, which is served without the prefix. This match is always case-sensitive. For example, with `webhooks/stripe` excluded from the prefix, `webhooks/*path` excludes both `/api/webhooks/github` and `/webhooks/stripe`.
-- With [URI versioning](/http/versioning), the version segment of the `version` property is added. The default version is not applied, so set `version` on the exclusion of a versioned route.
+- With [URI versioning](/http/versioning), the version segment of the `version` property is added. Without a `version`, the exclusion covers the version-neutral route and, starting with NestJS v12.6.3, the routes of the [default version](/http/versioning#global-default-version). Set `version` to exclude a route of another version.
+- With the other versioning types, an exclusion with a `version` applies only to requests for that version. An exclusion without a `version`, or with `version: VERSION_NEUTRAL`, applies to **every** version of the path, including versions served by another controller. To exclude only the requests that don't specify a version, use `version: [VERSION_NEUTRAL]`.
 - Route parameters and wildcards work as in route paths, for example `webhooks/:provider` or `webhooks/*path`.
 
 Unlike `MiddlewareConsumer.exclude()`, the match is exact, because a lenient match could let a request reach a route that is not excluded:
