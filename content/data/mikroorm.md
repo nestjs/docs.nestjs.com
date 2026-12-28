@@ -632,7 +632,7 @@ await bootstrap();
 
 #### Observability
 
-[NestJS Observe](https://www.observe.nestjs.com/?ref=docs-mikroorm 'NestJS Observe'), our official observability platform, records MikroORM queries with no configuration. On PostgreSQL, MySQL, and MongoDB, the SDK instruments the driver underneath (`pg`, `mysql2`, or `mongodb`, including a nested copy MikroORM installs when versions disagree), so every statement is a span under the provider method that ran it, with its values removed, and a slow request shows which query it was waiting on. MariaDB, SQLite, and SQL Server aren't covered yet. See [Database queries and outbound HTTP](/observability/sdk#database-queries-and-outbound-http).
+[NestJS Observe](https://www.observe.nestjs.com/?ref=docs-mikroorm 'NestJS Observe'), our official observability platform, records MikroORM queries with no configuration. On PostgreSQL, MySQL, MongoDB, and SQL Server (from `@nestjs/observe` 0.3.33), the SDK instruments the driver underneath (`pg`, `mysql2`, `mongodb`, or `tedious`, including a nested copy MikroORM installs when versions disagree), so every statement is a span under the provider method that ran it, with its values removed, and a slow request shows which query it was waiting on. MariaDB and SQLite aren't covered yet. See [Database queries and outbound HTTP](/observability/sdk#database-queries-and-outbound-http).
 
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/sql.webp" alt="A query opened in the waterfall" /></figure>
 
