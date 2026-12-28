@@ -349,7 +349,10 @@ const stock = z.number().int().min(0);
 export const createProductSchema = z.object({ name, description: description.default(''), price, stock });
 export type CreateProductDto = z.infer<typeof createProductSchema>;
 
-export const updateProductSchema = z.object({ name, description, price, stock, active: z.boolean() }).partial();
+export const updateProductSchema = z
+  .object({ name, description, price, stock, active: z.boolean() })
+  .partial()
+  .refine((dto) => Object.keys(dto).length > 0, 'Nothing to update');
 export type UpdateProductDto = z.infer<typeof updateProductSchema>;
 
 export const listProductsQuerySchema = z.object({
@@ -360,7 +363,7 @@ export const listProductsQuerySchema = z.object({
 export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;
 ```
 
-As in the JWT tutorial, the update schema isn't derived from the create schema with `partial()`, which would keep the `description` default and clear the description on every update.
+As in the JWT tutorial, the update schema isn't derived from the create schema with `partial()`, which would keep the `description` default and clear the description on every update. It refuses a body with none of its fields, after dropping the keys it doesn't know, with a 400 Bad Request: drizzle's `set()` throws when there is nothing to set, and the client would get a 500 Internal Server Error.
 
 ```typescript
 @@filename(src/products/products.service)

@@ -365,8 +365,12 @@ export const createResourceSchema = z
 export type CreateResourceDto = z.infer<typeof createResourceSchema>;
 
 // The time zone and opening hours stay as created: changing them would leave
-// existing bookings outside the hours.
-export const updateResourceSchema = z.object({ name, slotMinutes, active: z.boolean() }).partial();
+// existing bookings outside the hours. A body with none of the fields below,
+// such as one with only a time zone, is refused: there would be nothing to set.
+export const updateResourceSchema = z
+  .object({ name, slotMinutes, active: z.boolean() })
+  .partial()
+  .refine((dto) => Object.keys(dto).length > 0, 'Nothing to update');
 export type UpdateResourceDto = z.infer<typeof updateResourceSchema>;
 
 export const availabilityQuerySchema = z.object({
