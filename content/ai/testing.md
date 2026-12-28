@@ -37,7 +37,7 @@ An answer object also takes:
 
 | Option | What it does |
 | --- | --- |
-| `usage` | The tokens the answer reports: `inputTokens` and `outputTokens` (10 each by default), `cachedInputTokens`, `reasoningTokens` |
+| `usage` | The tokens the answer reports: `inputTokens` and `outputTokens` (10 each by default), `cachedInputTokens`, `cacheWriteInputTokens`, `reasoningTokens` |
 | `finishReason` | Default `'tool-calls'` with tool calls, else `'stop'` |
 | `delay` | Milliseconds before it answers, or before a stream opens. The call's abort, and its timeout, cut it short |
 | `chunkDelay` | Milliseconds between the chunks of a stream, which sends its text in word-sized chunks |
