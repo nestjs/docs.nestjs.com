@@ -423,7 +423,7 @@ This construction parses and validates the query parameters of a request such as
 GET /?ids=1,2,3
 ```
 
-By default, `ParseArrayPipe` rejects the array at its first invalid item. With the `stopAtFirstError` option set to `false`, it validates every item and reports the errors of all the invalid ones, each prefixed with the index of its item, such as `[2] email must be an email`. The `maxErrorMessagesLength` option, which `ParseArrayPipe` takes like `ValidationPipe`, then applies to the messages of all the items together: once they reach it, the next invalid item ends the validation, the items after it aren't validated, and a last message says that errors were left out. With a custom `exceptionFactory`, this limit doesn't apply.
+By default, `ParseArrayPipe` rejects the array at its first invalid item. With the `stopAtFirstError` option set to `false`, it validates every item and reports the errors of all the invalid ones, each prefixed with the index of its item, such as `[2] email must be an email`. The `maxErrorMessagesLength` option, which `ParseArrayPipe` takes like `ValidationPipe`, then applies to the messages of all the items together: once they reach it, the next invalid item ends the validation, the items after it aren't validated, and a last message says that errors were left out. With a custom `exceptionFactory`, the limit applies to the validation errors that the factory's exceptions carry, such as those of `errors => new BadRequestException(errors)` for items of a class type. It is counted against their property paths and constraint messages.
 
 #### Schema-based validation
 
