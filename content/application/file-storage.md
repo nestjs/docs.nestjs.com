@@ -135,6 +135,8 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_PHOTO_SIZE = 5 * 1024 * 1024; // 5 MiB
 /** Every photo gets a new key, so browsers and the CDN may cache it forever. */
 export const PHOTO_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+/** The extension a photo's key ends with, by detected type. */
+export const EXTENSIONS: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 ```
 
 The upload endpoint uses `FileInterceptor()` from `@nestjs/platform-express`, as any upload does. The difference is the `storage` option: `uploadToDisk()` is a multer storage engine that streams the file onto a disk instead of into memory or a temp folder:
