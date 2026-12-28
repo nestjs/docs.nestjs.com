@@ -765,7 +765,7 @@ Similarly, you can subscribe to the server's `status` stream to receive notifica
 
 ```typescript
 const server = app.connectMicroservice<MicroserviceOptions>(...);
-server.status.subscribe((status: KafkaStatus) => {
+server.status.subscribe((status) => {
   console.log(status);
 });
 ```

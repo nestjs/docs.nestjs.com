@@ -197,13 +197,13 @@ this.client.status.subscribe((status: RedisStatus) => {
 });
 ```
 
-> info **Hint** The `RedisStatus` type is imported from the `@nestjs/microservices` package.
+> info **Hint** The `RedisStatus` type is imported from the `@nestjs/microservices` package. For `status` to emit `RedisStatus` values, declare the client as `ClientProxy<RedisEvents, RedisStatus>`. With a client declared as `ClientProxy`, `status` is typed as a stream of strings, so in TypeScript's strict mode, the callback above does not compile.
 
 Similarly, you can subscribe to the server's `status` stream to receive notifications about the server's status.
 
 ```typescript
 const server = app.connectMicroservice<MicroserviceOptions>(...);
-server.status.subscribe((status: RedisStatus) => {
+server.status.subscribe((status) => {
   console.log(status);
 });
 ```
@@ -218,7 +218,7 @@ this.client.on('error', (client, err) => {
 });
 ```
 
-> info **Hint** For `on()` to know the events, declare the client with the events type of the transporter, `ClientProxy<RedisEvents>`. A client declared as `ClientProxy` accepts no event name, so the call does not compile.
+> info **Hint** For `on()` to know the events, declare the client with the events type of the transporter, as in `ClientProxy<RedisEvents, RedisStatus>`. A client declared as `ClientProxy` accepts no event name, so the call does not compile.
 
 Similarly, you can listen to the server's internal events:
 
