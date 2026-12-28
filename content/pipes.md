@@ -524,7 +524,7 @@ We can then bind this pipe to the selected parameter:
 ```typescript
 @@filename()
 @Get(':id')
-async findOne(@Param('id', new ParseIntPipe()) id) {
+async findOne(@Param('id', new ParseIntPipe()) id: number) {
   return this.catsService.findOne(id);
 }
 @@switch

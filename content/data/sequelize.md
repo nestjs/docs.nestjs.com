@@ -376,7 +376,7 @@ Suppose you have an `Album` entity stored in its own database.
 
 ```typescript
 const defaultOptions = {
-  dialect: 'postgres',
+  dialect: 'postgres' as const,
   port: 5432,
   username: 'user',
   password: 'password',

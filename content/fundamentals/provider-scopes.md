@@ -102,10 +102,11 @@ Because of underlying platform and protocol differences, you access the inbound 
 ```typescript
 import { Injectable, Scope, Inject } from '@nestjs/common';
 import { CONTEXT } from '@nestjs/graphql';
+import type { Request } from 'express';
 
 @Injectable({ scope: Scope.REQUEST })
 export class CatsService {
-  constructor(@Inject(CONTEXT) private context) {}
+  constructor(@Inject(CONTEXT) private context: { request: Request }) {}
 }
 ```
 
@@ -188,7 +189,7 @@ export class AggregateByTenantContextIdStrategy implements ContextIdStrategy {
     let tenantSubTreeId: ContextId;
 
     if (tenants.has(tenantId)) {
-      tenantSubTreeId = tenants.get(tenantId);
+      tenantSubTreeId = tenants.get(tenantId)!;
     } else {
       tenantSubTreeId = ContextIdFactory.create();
       tenants.set(tenantId, tenantSubTreeId);

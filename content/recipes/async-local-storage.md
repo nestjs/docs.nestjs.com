@@ -37,6 +37,8 @@ export class AlsModule {}
 
 ```ts
 @@filename(app.module)
+import type { NextFunction, Request, Response } from 'express';
+
 @Module({
   imports: [AlsModule],
   providers: [CatsService],
@@ -45,13 +47,13 @@ export class AlsModule {}
 export class AppModule implements NestModule {
   constructor(
     // inject the AsyncLocalStorage in the module constructor,
-    private readonly als: AsyncLocalStorage
+    private readonly als: AsyncLocalStorage<any>
   ) {}
 
   configure(consumer: MiddlewareConsumer) {
     // bind the middleware,
     consumer
-      .apply((req, res, next) => {
+      .apply((req: Request, res: Response, next: NextFunction) => {
         // populate the store with some default values
         // based on the request,
         const store = {
@@ -103,7 +105,7 @@ export class AppModule {
 export class CatsService {
   constructor(
     // We can inject the provided ALS instance.
-    private readonly als: AsyncLocalStorage,
+    private readonly als: AsyncLocalStorage<any>,
     private readonly catsRepository: CatsRepository,
   ) {}
 

@@ -122,7 +122,7 @@ Unions require an extra `__resolveType` field in the resolver map to determine w
 @Resolver('ResultUnion')
 export class ResultUnionResolver {
   @ResolveField()
-  __resolveType(value) {
+  __resolveType(value: any) {
     if (value.name) {
       return 'Author';
     }

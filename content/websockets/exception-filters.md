@@ -30,7 +30,7 @@ WebSocket exception filters behave the same way as HTTP exception filters. The f
 ```typescript
 @UseFilters(new WsExceptionFilter())
 @SubscribeMessage('events')
-onEvent(client, data: any): WsResponse<any> {
+onEvent(client: Client, data: unknown): WsResponse<unknown> {
   const event = 'events';
   return { event, data };
 }

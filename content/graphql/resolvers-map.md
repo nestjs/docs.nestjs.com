@@ -506,7 +506,7 @@ export class AuthorsResolver {
   }
 
   @ResolveField()
-  async posts(@Parent() author) {
+  async posts(@Parent() author: Author) {
     const { id } = author;
     return this.postsService.findAll({ authorId: id });
   }
@@ -522,7 +522,7 @@ The `@Resolver()` decorator is required. It takes an optional string argument wi
 ```typescript
 @Resolver('Author')
 @ResolveField()
-async posts(@Parent() author) {
+async posts(@Parent() author: Author) {
   const { id } = author;
   return this.postsService.findAll({ authorId: id });
 }
@@ -568,7 +568,7 @@ export class AuthorsResolver {
   }
 
   @ResolveField('posts')
-  async getPosts(@Parent() author) {
+  async getPosts(@Parent() author: Author) {
     const { id } = author;
     return this.postsService.findAll({ authorId: id });
   }

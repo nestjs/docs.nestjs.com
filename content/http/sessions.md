@@ -40,6 +40,12 @@ The `session` middleware accepts several other options. Read more about them in 
 With this in place, you can set and read session values from within route handlers, as follows:
 
 ```typescript
+declare module 'express-session' {
+  interface SessionData {
+    visits: number;
+  }
+}
+
 @Get()
 findAll(@Req() request: Request) {
   request.session.visits = request.session.visits ? request.session.visits + 1 : 1;
@@ -90,6 +96,12 @@ Read more about the available options in the [@fastify/secure-session repository
 With this in place, you can set and read session values from within route handlers, as follows:
 
 ```typescript
+declare module '@fastify/secure-session' {
+  interface SessionData {
+    visits: number;
+  }
+}
+
 @Get()
 findAll(@Req() request: FastifyRequest) {
   const visits = request.session.get('visits');
