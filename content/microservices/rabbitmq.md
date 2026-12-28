@@ -373,6 +373,8 @@ this.client.on('error', (err) => {
 });
 ```
 
+> info **Hint** For `on()` to know the events, declare the client with the events type of the transporter, `ClientProxy<RmqEvents>`. A client declared as `ClientProxy` accepts no event name, so the call does not compile.
+
 Similarly, you can listen to the server's internal events:
 
 ```typescript
