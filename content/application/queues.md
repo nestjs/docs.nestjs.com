@@ -556,6 +556,10 @@ By default, `BullModule` automatically registers BullMQ components (queues, proc
 
 ```typescript
 BullModule.forRoot({
+  connection: {
+    host: 'localhost',
+    port: 6379,
+  },
   extraOptions: {
     manualRegistration: true,
   },

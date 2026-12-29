@@ -200,14 +200,14 @@ export class WsThrottlerGuard extends ThrottlerGuard {
 
     const client = context.switchToWs().getClient();
     const tracker = client._socket.remoteAddress;
-    const key = generateKey(context, tracker, throttler.name);
+    const key = generateKey(context, tracker, throttler.name!);
     const { totalHits, timeToExpire, isBlocked, timeToBlockExpire } =
       await this.storageService.increment(
         key,
         ttl,
         limit,
         blockDuration,
-        throttler.name,
+        throttler.name!,
       );
 
     // Throw an error when the user reached their limit.
@@ -373,8 +373,8 @@ One approach is to use a factory function:
       inject: [ConfigService],
       useFactory: (config: ConfigService) => [
         {
-          ttl: config.get('THROTTLE_TTL'),
-          limit: config.get('THROTTLE_LIMIT'),
+          ttl: config.getOrThrow('THROTTLE_TTL'),
+          limit: config.getOrThrow('THROTTLE_LIMIT'),
         },
       ],
     }),
