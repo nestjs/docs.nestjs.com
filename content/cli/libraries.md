@@ -63,6 +63,7 @@ The `nest-cli.json` file now has a new entry for the library under the `"project
       "compilerOptions": {
         "tsConfigPath": "libs/my-library/tsconfig.lib.json"
       }
+    }
 }
 ...
 ```
