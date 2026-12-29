@@ -52,7 +52,7 @@ The following table summarizes the methods available for retrieving instance ref
   </tr>
 </table>
 
-> info **Hint** In non-strict mode, the root module is selected by default. To select any other module, navigate the module graph manually, step by step.
+> info **Hint** In non-strict mode, `get()` searches every module of the application. In strict mode, it looks only in the selected module, which is the root module unless you call `select()`. `select()` finds a module wherever it is imported, so a deeply nested module can be selected directly, without selecting the modules in between.
 
 A standalone application does not have any network listeners, so Nest features tied to request handling (e.g., middleware, interceptors, pipes, and guards) are not available in this context.
 
