@@ -172,7 +172,7 @@ For standard (non-monorepo) setups, using CLI plugins with the SWC builder requi
 $ nest start -b swc --type-check
 ```
 
-For monorepo setups, follow the instructions in [monorepo and CLI plugins](/recipes/swc#monorepo-and-cli-plugins).
+For monorepos that use the deprecated webpack builder with `swc-loader`, follow the instructions in [monorepo and CLI plugins](/recipes/swc#monorepo-and-cli-plugins).
 
 ```bash
 $ npx ts-node src/generate-metadata.ts
@@ -189,6 +189,24 @@ GraphQLModule.forRoot<...>({
   metadata,
 }),
 ```
+
+#### Rspack builder
+
+Rspack, the default builder for monorepos, runs CLI plugins only when the `typeCheck` option is enabled. Otherwise, fields without an explicit `@Field()` decorator are missing from the schema, and the application fails to start if a type has no fields left. To enable the option, set `typeCheck` to `true` in your `nest-cli.json` file, or pass the `--type-check` flag:
+
+```json
+{
+  "compilerOptions": {
+    "builder": "rspack",
+    "typeCheck": true,
+    "plugins": ["@nestjs/graphql"]
+  }
+}
+```
+
+The CLI then generates a `metadata.ts` file in the source folder of each application it builds, so you don't need a `generate-metadata.ts` file. Pass it to `GraphQLModule` through the `metadata` option, as shown in the previous section.
+
+> info **Hint** In watch mode, the first build may report that `./metadata.js` can't be found, because the file is generated in the background. The CLI rebuilds the application once the file exists.
 
 #### Integration with `ts-jest` (e2e tests)
 
