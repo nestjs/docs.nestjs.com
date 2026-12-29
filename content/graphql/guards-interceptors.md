@@ -88,7 +88,7 @@ async upvotePost(
 
 #### Execute enhancers at the field resolver level
 
-In the GraphQL context, Nest doesn't run **enhancers** (the generic name for interceptors, guards, and filters) at the field level by default (see [this GitHub issue](https://github.com/nestjs/graphql/issues/320#issuecomment-511193229)): they only run for the top-level `@Query()`/`@Mutation()` method. To make Nest execute interceptors, guards, or filters for methods annotated with `@ResolveField()`, set the `fieldResolverEnhancers` option in `GqlModuleOptions`. Pass it a list of `'interceptors'`, `'guards'`, and/or `'filters'` as appropriate:
+In the GraphQL context, Nest doesn't run **enhancers** (the generic name for interceptors, guards, and filters) at the field level by default (see [this GitHub issue](https://github.com/nestjs/graphql/issues/320#issuecomment-511193229)): they only run for the top-level `@Query()`/`@Mutation()`/`@Subscription()` method. To make Nest execute interceptors, guards, or filters for methods annotated with `@ResolveField()`, set the `fieldResolverEnhancers` option in `GqlModuleOptions`. Pass it a list of `'interceptors'`, `'guards'`, and/or `'filters'` as appropriate:
 
 ```typescript
 GraphQLModule.forRoot({
@@ -104,7 +104,7 @@ export function isResolvingGraphQLField(context: ExecutionContext): boolean {
     const gqlContext = GqlExecutionContext.create(context);
     const info = gqlContext.getInfo();
     const parentType = info.parentType.name;
-    return parentType !== 'Query' && parentType !== 'Mutation';
+    return !['Query', 'Mutation', 'Subscription'].includes(parentType);
   }
   return false;
 }
