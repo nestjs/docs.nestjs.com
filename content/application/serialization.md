@@ -50,7 +50,7 @@ findOne(): UserEntity {
 }
 ```
 
-> warning **Warning** The handler must return an instance of the class. A plain JavaScript object, such as `{{ '{' }} user: new UserEntity() {{ '}' }}`, is not serialized correctly. To serialize plain objects, see [Transform plain objects](#transform-plain-objects).
+> warning **Warning** The `class-transformer` decorators apply only to instances of the class. A plain JavaScript object, such as a row returned by a database driver or a copy made with `{{ '{' }} ...user {{ '}' }}`, is serialized as it is, so its `password` is sent. Instances nested in a plain object, such as `{{ '{' }} user: new UserEntity() {{ '}' }}`, are serialized with their decorators. To serialize plain objects, see [Transform plain objects](#transform-plain-objects).
 
 > info **Hint** The `ClassSerializerInterceptor` is imported from `@nestjs/common`.
 
