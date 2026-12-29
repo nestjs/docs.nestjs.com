@@ -91,15 +91,17 @@ import { Column, Model, Table } from 'sequelize-typescript';
 @Table
 export class User extends Model {
   @Column
-  firstName: string;
+  declare firstName: string;
 
   @Column
-  lastName: string;
+  declare lastName: string;
 
   @Column({ defaultValue: true })
-  isActive: boolean;
+  declare isActive: boolean;
 }
 ```
+
+> warning **Warning** Declare the attributes with the `declare` keyword, as shown above. Without it, the compiler turns them into [class fields](https://sequelize.org/docs/v6/core-concepts/model-basics/#caveat-with-public-class-fields) in new projects, which hide Sequelize's getters and setters: `user.firstName` is `undefined`, and a value you assign to it isn't saved. Alternatively, set `useDefineForClassFields` to `false` in the `tsconfig.json` file.
 
 > info **Hint** Learn more about the available decorators [here](https://github.com/RobinBuschmann/sequelize-typescript#column).
 
@@ -166,7 +168,7 @@ export class UsersService {
     return this.userModel.findAll();
   }
 
-  findOne(id: string): Promise<User> {
+  findOne(id: string): Promise<User | null> {
     return this.userModel.findOne({
       where: {
         id,
@@ -176,7 +178,7 @@ export class UsersService {
 
   async remove(id: string): Promise<void> {
     const user = await this.findOne(id);
-    await user.destroy();
+    await user?.destroy();
   }
 }
 @@switch
@@ -187,8 +189,8 @@ import { User } from './user.model.js';
 @Injectable()
 @Dependencies(getModelToken(User))
 export class UsersService {
-  constructor(usersRepository) {
-    this.usersRepository = usersRepository;
+  constructor(userModel) {
+    this.userModel = userModel;
   }
 
   async findAll() {
@@ -205,7 +207,7 @@ export class UsersService {
 
   async remove(id) {
     const user = await this.findOne(id);
-    await user.destroy();
+    await user?.destroy();
   }
 }
 ```
@@ -219,7 +221,7 @@ You can do this by exporting the whole module, like this:
 @@filename(users.module)
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
-import { User } from './user.entity.js';
+import { User } from './user.model.js';
 
 @Module({
   imports: [SequelizeModule.forFeature([User])],
@@ -276,18 +278,20 @@ import { Photo } from '../photos/photo.model.js';
 @Table
 export class User extends Model {
   @Column
-  firstName: string;
+  declare firstName: string;
 
   @Column
-  lastName: string;
+  declare lastName: string;
 
   @Column({ defaultValue: true })
-  isActive: boolean;
+  declare isActive: boolean;
 
   @HasMany(() => Photo)
-  photos: Photo[];
+  declare photos: Photo[];
 }
 ```
+
+> warning **Warning** When models reference each other, wrap the type of a single related model in `NonAttribute<T>` (for example, `declare user: NonAttribute<User>` in `Photo`), and import it with `import type {{ '{' }} NonAttribute {{ '}' }} from 'sequelize'`. Otherwise, TypeScript emits decorator metadata that references the related class directly. In ESM projects, the circular imports between model files then fail at startup with a `ReferenceError` (e.g., "Cannot access 'User' before initialization").
 
 > info **Hint** To learn more about associations in Sequelize, read [this](https://github.com/RobinBuschmann/sequelize-typescript#model-association) chapter.
 
@@ -353,6 +357,7 @@ async createMany() {
   } catch (err) {
     // Transaction has been rolled back
     // err is whatever rejected the promise chain returned to the transaction callback
+    throw err;
   }
 }
 ```

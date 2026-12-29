@@ -301,6 +301,8 @@ export class User {
 }
 ```
 
+> warning **Warning** When entities reference each other, as `User` and `Photo` do here, wrap the type of a single related entity in `Relation<T>` (for example, `user: Relation<User>` in `Photo`), and import it with `import type {{ '{' }} Relation {{ '}' }} from 'typeorm'`. Otherwise, TypeScript emits decorator metadata that references the related class directly. In ESM projects, the circular imports between entity files then fail at startup with a `ReferenceError` (e.g., "Cannot access 'User' before initialization").
+
 > info **Hint** To learn more about relations in TypeORM, visit the [TypeORM documentation](https://typeorm.io/docs/relations/relations).
 
 #### Auto-load entities
@@ -416,6 +418,8 @@ async createMany(users: User[]) {
   } catch (err) {
     // since we have errors, roll back the changes we made
     await queryRunner.rollbackTransaction();
+    // and let the caller know that nothing was saved
+    throw err;
   } finally {
     // you need to release a manually instantiated query runner
     await queryRunner.release();
