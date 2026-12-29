@@ -352,13 +352,13 @@ this.client.status.subscribe((status: RmqStatus) => {
 });
 ```
 
-> info **Hint** The `RmqStatus` type is imported from the `@nestjs/microservices` package.
+> info **Hint** The `RmqStatus` type is imported from the `@nestjs/microservices` package. For `status` to emit `RmqStatus` values, declare the client as `ClientProxy<RmqEvents, RmqStatus>`. With a client declared as `ClientProxy`, `status` is typed as a stream of strings, so in TypeScript's strict mode, the callback above does not compile.
 
 Similarly, you can subscribe to the server's `status` stream to receive notifications about the server's status:
 
 ```typescript
 const server = app.connectMicroservice<MicroserviceOptions>(...);
-server.status.subscribe((status: RmqStatus) => {
+server.status.subscribe((status) => {
   console.log(status);
 });
 ```
@@ -373,7 +373,7 @@ this.client.on('error', (err) => {
 });
 ```
 
-> info **Hint** For `on()` to know the events, declare the client with the events type of the transporter, `ClientProxy<RmqEvents>`. A client declared as `ClientProxy` accepts no event name, so the call does not compile.
+> info **Hint** For `on()` to know the events, declare the client with the events type of the transporter, as in `ClientProxy<RmqEvents, RmqStatus>`. A client declared as `ClientProxy` accepts no event name, so the call does not compile.
 
 Similarly, you can listen to the server's internal events:
 
