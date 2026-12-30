@@ -16,7 +16,7 @@ A **forward reference**, created with the `forwardRef()` utility function, lets 
 export class CatsService {
   constructor(
     @Inject(forwardRef(() => CommonService))
-    private commonService: CommonService,
+    private commonService: WrapperType<CommonService>,
   ) {}
 }
 @@switch
@@ -29,7 +29,7 @@ export class CatsService {
 }
 ```
 
-> info **Hint** The `forwardRef()` function is imported from the `@nestjs/common` package.
+> info **Hint** The `forwardRef()` function is imported from the `@nestjs/common` package. `WrapperType` is a type you define yourself, as shown below.
 
 That covers one side of the relationship. Now do the same with `CommonService`:
 
@@ -39,7 +39,7 @@ That covers one side of the relationship. Now do the same with `CommonService`:
 export class CommonService {
   constructor(
     @Inject(forwardRef(() => CatsService))
-    private catsService: CatsService,
+    private catsService: WrapperType<CatsService>,
   ) {}
 }
 @@switch
@@ -51,6 +51,15 @@ export class CommonService {
   }
 }
 ```
+
+Define `WrapperType` in its own file, such as `wrapper-type.ts`, and import it with `import type` in both services:
+
+```typescript
+@@filename(wrapper-type)
+export type WrapperType<T> = T;
+```
+
+> warning **Warning** Use `WrapperType` on both sides. Without it, TypeScript records the class itself as the parameter's type while the file loads. In ESM projects (the default), two files that import each other then fail at startup with a `ReferenceError` (e.g., "Cannot access 'CatsService' before initialization"), even though the build and the unit tests can pass.
 
 > warning **Warning** The order of instantiation is indeterminate. Make sure your code does not depend on which constructor is called first. Circular dependencies that depend on providers with `Scope.REQUEST` can lead to undefined dependencies. See [this GitHub issue on request-scoped circular dependencies](https://github.com/nestjs/nest/issues/5778) for more information.
 
