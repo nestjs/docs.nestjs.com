@@ -167,7 +167,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 @Injectable()
 export class NotificationService {
-  @Cron('* * 0 * * *', {
+  @Cron('0 0 0 * * *', {
     name: 'notifications',
     timeZone: 'Europe/Paris',
   })
@@ -244,7 +244,7 @@ constructor(private schedulerRegistry: SchedulerRegistry) {}
 Then use it in a class. Assume a cron job was created with the following declaration:
 
 ```typescript
-@Cron('* * 8 * * *', {
+@Cron('0 0 8 * * *', {
   name: 'notifications',
 })
 triggerNotifications() {}

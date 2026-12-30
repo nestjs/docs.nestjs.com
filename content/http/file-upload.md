@@ -18,7 +18,17 @@ For type safety, install the Multer type definitions:
 $ npm i -D @types/multer
 ```
 
-With this package installed, you can use the `Express.Multer.File` type (import the `Express` namespace with `import {{ '{' }} Express {{ '}' }} from 'express'`).
+Then add `multer` to the `types` list in `tsconfig.json`, next to the entries that are already there:
+
+```json
+{
+  "compilerOptions": {
+    "types": ["vitest/globals", "node", "multer"]
+  }
+}
+```
+
+You can now use the `Express.Multer.File` type. The package declares it globally, so there is nothing to import, but TypeScript only loads the global types of the packages in this list. Without the entry, the build fails with `Namespace 'global.Express' has no exported member 'Multer'`.
 
 #### Basic example
 
@@ -54,14 +64,17 @@ The `FileInterceptor()` decorator takes two arguments:
 You will often want to validate incoming file metadata, such as the file size or MIME type. To do so, create a [pipe](/pipes) and bind it to the parameter decorated with `@UploadedFile()`. The following example implements a basic file size validation pipe:
 
 ```typescript
-import { PipeTransform, Injectable, ArgumentMetadata } from '@nestjs/common';
+import { PipeTransform, Injectable, BadRequestException } from '@nestjs/common';
 
 @Injectable()
 export class FileSizeValidationPipe implements PipeTransform {
-  transform(value: any, metadata: ArgumentMetadata) {
+  transform(value?: Express.Multer.File) {
     // "value" is an object containing the file's attributes and metadata
     const oneKb = 1000;
-    return value.size < oneKb;
+    if (!value || value.size >= oneKb) {
+      throw new BadRequestException('A file smaller than 1 KB is required');
+    }
+    return value;
   }
 }
 ```
@@ -83,6 +96,7 @@ For common cases, Nest provides a built-in pipe, `ParseFilePipe`, which also sta
 
 ```typescript
 @Post('file')
+@UseInterceptors(FileInterceptor('file'))
 uploadFileAndPassValidation(
   @Body() body: SampleDto,
   @UploadedFile(
@@ -590,6 +604,7 @@ The interceptors described so far store every file (in memory or on disk) before
 ```typescript
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -605,6 +620,7 @@ async uploadFile(
   @UploadedFile() file: MultipartFileStream,
   @Body() body: Record<string, unknown>,
 ) {
+  await mkdir('uploads', { recursive: true });
   const path = join('uploads', randomUUID());
   await pipeline(file.stream, createWriteStream(path));
   return { originalname: file.originalname, path, body };
