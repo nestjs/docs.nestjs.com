@@ -244,8 +244,8 @@ return {
             <td>${price(item.price * item.quantity)}</td>
           </tr>`,
       )}
-    </table>
-    // ...
+    </table>`,
+  // ...
 };
 ```
 
