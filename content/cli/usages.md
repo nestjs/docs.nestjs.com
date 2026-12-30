@@ -210,7 +210,7 @@ $ nest build [name...] [options]
 | `--rspackPath [path]`   | Path to a Rspack configuration file.                                                                                                                                                      |
 | `--tsc`                 | Force the use of `tsc` for compilation.                                                                                                                                                    |
 | `--watchAssets`         | Watch non-TS files (assets such as `.graphql` files). See [Assets](/cli/monorepo#assets) for more details.                                                                                 |
-| `--type-check`          | Enable type checking (when SWC is used).                                                                                                                                                   |
+| `--type-check`          | Enable type checking and CLI plugins (when SWC or Rspack is used).                                                                                                                         |
 | `--no-type-check`       | Disable type checking (when SWC is used).                                                                                                                                                  |
 | `--bundle-dependencies` | Bundle `node_modules` into the output (when Rspack is used). Overrides `compilerOptions.bundleDependencies`, but keeps its `exclude` list. |
 | `--no-bundle-dependencies` | Leave `node_modules` out of the output (when Rspack is used). Overrides `compilerOptions.bundleDependencies`. |
@@ -249,7 +249,7 @@ $ nest start [name] [options]
 | `--webpackPath [path]`  | Deprecated legacy path to a webpack configuration file. Use the configuration supported by your selected builder instead.          |
 | `--rspackPath [path]`   | Path to a Rspack configuration file.                                                                                              |
 | `--tsc`                 | Force the use of `tsc` for compilation.                                                                                            |
-| `--type-check`          | Enable type checking (when SWC is used).                                                                                           |
+| `--type-check`          | Enable type checking and CLI plugins (when SWC or Rspack is used).                                                                 |
 | `--no-type-check`       | Disable type checking (when SWC is used).                                                                                          |
 | `--bundle-dependencies` | Bundle `node_modules` into the output (when Rspack is used). Overrides `compilerOptions.bundleDependencies`, but keeps its `exclude` list. |
 | `--no-bundle-dependencies` | Leave `node_modules` out of the output (when Rspack is used). Overrides `compilerOptions.bundleDependencies`. |
