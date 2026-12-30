@@ -88,6 +88,8 @@ Alternatively, you can define an estimator function:
 title: string;
 ```
 
+> info **Hint** Import `ComplexityEstimatorArgs` from `@nestjs/graphql`. The type with the same name in `graphql-query-complexity` doesn't match the `complexity` option.
+
 #### Query/Mutation-level complexity
 
 The `@Query()` and `@Mutation()` decorators also accept a `complexity` property in their options object:
@@ -95,7 +97,8 @@ The `@Query()` and `@Mutation()` decorators also accept a `complexity` property 
 ```typescript
 @Query(() => [Item], {
   complexity: (options: ComplexityEstimatorArgs) =>
-    options.args.count * options.childComplexity,
+    // a negative count would offset the cost of other fields
+    Math.max(options.args.count, 0) * options.childComplexity,
 })
 items(@Args('count') count: number) {
   return this.itemsService.getItems({ count });

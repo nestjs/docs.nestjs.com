@@ -148,7 +148,7 @@ The same construction works with filters:
     return payload.commentAdded.title === variables.title;
   }
 })
-commentAdded() {
+commentAdded(@Args('title') title: string) {
   return pubSub.asyncIterableIterator('commentAdded');
 }
 ```

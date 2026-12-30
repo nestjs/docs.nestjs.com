@@ -92,7 +92,7 @@ $ npm i --save graphql-type-json
 Once the package is installed, pass a custom resolver to the `forRoot()` method:
 
 ```typescript
-import GraphQLJSON from 'graphql-type-json';
+import { GraphQLJSON } from 'graphql-type-json';
 
 @Module({
   imports: [
@@ -172,7 +172,7 @@ $ npm i --save graphql-type-json
 Once the package is installed, pass a custom resolver to the `forRoot()` method:
 
 ```typescript
-import GraphQLJSON from 'graphql-type-json';
+import { GraphQLJSON } from 'graphql-type-json';
 
 @Module({
   imports: [

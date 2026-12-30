@@ -116,11 +116,13 @@ export class UsersResolver {
   }
 
   @ResolveReference()
-  resolveReference(reference: { __typename: string; id: number }): User {
-    return this.usersService.findById(reference.id);
+  resolveReference(reference: { __typename: string; id: string }): User {
+    return this.usersService.findById(Number(reference.id));
   }
 }
 ```
+
+> info **Hint** GraphQL sends `ID` values as strings, so `reference.id` is a string even though the `User` class declares its `id` as a number. Convert it before you look up the user.
 
 Finally, wire everything up by registering the `GraphQLModule` with the `ApolloFederationDriver` driver in the configuration object:
 
@@ -255,7 +257,8 @@ export class UsersResolver {
 
   @ResolveField(() => [Post])
   public posts(@Parent() user: User): Post[] {
-    return this.postsService.forAuthor(user.id);
+    // like in a reference, the ID is a string
+    return this.postsService.forAuthor(Number(user.id));
   }
 }
 ```
@@ -487,11 +490,13 @@ export class UsersResolver {
   }
 
   @ResolveReference()
-  resolveReference(reference: { __typename: string; id: number }): User {
-    return this.usersService.findById(reference.id);
+  resolveReference(reference: { __typename: string; id: string }): User {
+    return this.usersService.findById(Number(reference.id));
   }
 }
 ```
+
+> info **Hint** GraphQL sends `ID` values as strings, so `reference.id` is a string even though the `User` class declares its `id` as a number. Convert it before you look up the user.
 
 Finally, wire everything up by registering the `GraphQLModule` with the `MercuriusFederationDriver` driver in the configuration object:
 
@@ -624,7 +629,8 @@ export class UsersResolver {
 
   @ResolveField(() => [Post])
   public posts(@Parent() user: User): Post[] {
-    return this.postsService.forAuthor(user.id);
+    // like in a reference, the ID is a string
+    return this.postsService.forAuthor(Number(user.id));
   }
 }
 ```

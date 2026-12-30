@@ -73,14 +73,16 @@ title: string;
 Directives can be applied to fields, field resolvers, input and object types, as well as queries, mutations, and subscriptions. The following example applies a directive at the query handler level:
 
 ```typescript
-@Directive('@deprecated(reason: "This query will be removed in the next version")')
-@Query(() => Author, { name: 'author' })
-async getAuthor(@Args({ name: 'id', type: () => Int }) id: number) {
-  return this.authorsService.findOneById(id);
+@Directive('@upper')
+@Query(() => String, { name: 'greeting' })
+getGreeting() {
+  return 'hello';
 }
 ```
 
 > warning **Warning** Directives applied through the `@Directive()` decorator are not reflected in the generated schema definition file.
+
+> info **Hint** To deprecate a field or a query, use the `deprecationReason` option of its decorator, such as `@Field()` or `@Query()`. Outside of [federated](/graphql/federation) schemas, `@Directive('@deprecated')` doesn't mark it as deprecated.
 
 Lastly, declare the directives in the `GraphQLModule` configuration:
 
