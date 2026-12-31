@@ -77,7 +77,10 @@ const appPromise = bootstrap();
 if (module.hot) {
   module.hot.accept();
   module.hot.dispose((data: any) => {
-    data.closePromise = appPromise.then((app) => app.close());
+    data.closePromise = appPromise.then(
+      (app) => app.close(),
+      () => undefined,
+    );
   });
 }
 ```
@@ -178,7 +181,10 @@ const appPromise = bootstrap();
 if (module.hot) {
   module.hot.accept();
   module.hot.dispose((data: any) => {
-    data.closePromise = appPromise.then((app) => app.close());
+    data.closePromise = appPromise.then(
+      (app) => app.close(),
+      () => undefined,
+    );
   });
 }
 ```
