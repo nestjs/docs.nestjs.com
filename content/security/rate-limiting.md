@@ -174,16 +174,19 @@ Enabling `trust proxy` lets you retrieve the original IP address from the `X-For
 
 ```typescript
 @@filename(throttler-behind-proxy.guard)
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard, normalizeIp } from '@nestjs/throttler';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
   protected async getTracker(req: Record<string, any>): Promise<string> {
-    return req.ips.length ? req.ips[0] : req.ip; // individualize IP extraction to meet your own needs
+    const ip = req.ips.length ? req.ips[0] : req.ip; // individualize IP extraction to meet your own needs
+    return normalizeIp(ip, this.ipv6SubnetPrefix);
   }
 }
 ```
+
+A custom tracker replaces the built-in one, which groups IPv6 addresses by their `/64` prefix. Call `normalizeIp()`, as above, to keep this grouping, so a client can't get a new counter for every address in its subnet.
 
 > info **Hint** On Fastify, `request.ips` is ordered from the closest address to the furthest, so its first entry is the proxy's address, and this guard would count every client behind the proxy as one. Keep the default tracker there, which uses `request.ip`. See the request object API for [Express](https://expressjs.com/en/api.html#req.ips) and [Fastify](https://www.fastify.io/docs/latest/Reference/Request/).
 
