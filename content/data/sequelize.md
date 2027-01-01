@@ -68,7 +68,7 @@ export class AppService {
   constructor(private sequelize: Sequelize) {}
 }
 @@switch
-import { Injectable } from '@nestjs/common';
+import { Dependencies, Injectable } from '@nestjs/common';
 import { Sequelize } from 'sequelize-typescript';
 
 @Dependencies(Sequelize)

@@ -462,7 +462,7 @@ Global pipes registered outside of any module (with `useGlobalPipes()`, as in th
 
 ```typescript
 @@filename(app.module)
-import { Module } from '@nestjs/common';
+import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_PIPE } from '@nestjs/core';
 
 @Module({
