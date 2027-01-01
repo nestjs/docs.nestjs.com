@@ -548,7 +548,7 @@ This construction works the same as `useClass` with one critical difference - `S
 
 #### Observability
 
-[NestJS Observe](https://www.observe.nestjs.com/?ref=docs-sequelize 'NestJS Observe'), our official observability platform, records Sequelize queries with no configuration. On PostgreSQL and MySQL, the SDK instruments the driver underneath (`pg` or `mysql2`), so every statement is a span under the provider method that ran it, with its values removed, and a slow request shows which query it was waiting on. The MariaDB, SQLite, and SQL Server dialects run on drivers that aren't instrumented yet (`mariadb`, `sqlite3`, and `tedious`). See [Database queries and outbound HTTP](/observability/sdk#database-queries-and-outbound-http).
+[NestJS Observe](https://www.observe.nestjs.com/?ref=docs-sequelize 'NestJS Observe'), our official observability platform, records Sequelize queries with no configuration. On PostgreSQL, MySQL, and SQL Server (from `@nestjs/observe` 0.3.33), the SDK instruments the driver underneath (`pg`, `mysql2`, or `tedious`), so every statement is a span under the provider method that ran it, with its values removed, and a slow request shows which query it was waiting on. The MariaDB and SQLite dialects run on drivers that aren't instrumented yet (`mariadb` and `sqlite3`). See [Database queries and outbound HTTP](/observability/sdk#database-queries-and-outbound-http).
 
 <figure><img src="https://www.observe.nestjs.com/docs/telemetry/sql.webp" alt="A query opened in the waterfall" /></figure>
 
