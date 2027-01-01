@@ -353,6 +353,53 @@ call(): Observable<Hero> {
 
 This requires updating the `HeroesService` interface defined earlier to accept the second argument.
 
+#### Testing a gRPC service
+
+Calling `HeroesController.findOne()` directly tests the method, but it doesn't check whether the `FindOne` RPC reaches it. To test the mapping, start a microservice with `createNestMicroservice()` and call it through a gRPC client.
+
+This Jest test uses `HeroesController` and `hero.proto` from the examples above. Place the test next to `heroes.controller.ts` and choose an unused local port.
+
+```typescript
+@@filename(heroes.controller.spec)
+import { ClientProxyFactory, Transport } from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import { join } from 'node:path';
+import { firstValueFrom, type Observable } from 'rxjs';
+import { HeroesController } from './heroes.controller.js';
+
+interface HeroesService {
+  findOne(data: { id: number }): Observable<{ id: number; name: string }>;
+}
+
+it('routes FindOne to the heroes controller', async () => {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [HeroesController],
+  }).compile();
+
+  const config = {
+    transport: Transport.GRPC,
+    options: {
+      url: '127.0.0.1:50052',
+      package: 'hero',
+      protoPath: join(import.meta.dirname, 'hero/hero.proto'),
+    },
+  } as const;
+
+  const app = moduleRef.createNestMicroservice(config);
+  const client = ClientProxyFactory.create(config);
+  try {
+    await app.listen();
+    const heroes = client.getService<HeroesService>('HeroesService');
+    const hero = await firstValueFrom(heroes.findOne({ id: 1 }));
+    expect(hero).toEqual({ id: 1, name: 'John' });
+  } finally {
+    client.close();
+    await app.close();
+  }
+});
+```
+
+
 #### Exception handling
 
 gRPC handlers can throw `RpcException`, but a plain `RpcException` does not carry a gRPC status code, so clients receive `UNKNOWN` for every failure. Starting with NestJS v12, the `@nestjs/microservices` package ships dedicated gRPC exceptions and a `GrpcExceptionFilter` that maps them to proper gRPC error objects.
