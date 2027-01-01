@@ -238,7 +238,7 @@ options: {
 },
 ```
 
-> warning **Warning** Set `noAck` to `false` on the consumer (the microservice), not on the client. By default, the client receives replies through RabbitMQ's [direct reply-to](https://www.rabbitmq.com/docs/direct-reply-to), which doesn't support manual acknowledgements, so every `send()` and `emit()` fails with `PRECONDITION_FAILED - reply consumer cannot acknowledge`.
+> warning **Warning** Set `noAck` to `false` only on the consumer (the microservice). If the consumer and the client share one options object, give the client its own. By default, the client receives replies through RabbitMQ's [direct reply-to](https://www.rabbitmq.com/docs/direct-reply-to), which doesn't support manual acknowledgements, so with `noAck: false` on the client, every `send()` and `emit()` fails with `PRECONDITION_FAILED - reply consumer cannot acknowledge`.
 
 When manual consumer acknowledgements are turned on, you must send an acknowledgement from the worker to signal that it has finished the task:
 
