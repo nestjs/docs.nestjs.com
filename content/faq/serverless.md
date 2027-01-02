@@ -60,7 +60,7 @@ async function bootstrap() {
 await bootstrap();
 ```
 
-For all these scripts, we used the `tsc` (TypeScript) compiler, so the code remains unbundled (`webpack` isn't used).
+For all these scripts, we used the `tsc` (TypeScript) compiler, so the code remains unbundled.
 
 |                                      |                   |
 | ------------------------------------ | ----------------- |
@@ -71,47 +71,7 @@ For all these scripts, we used the `tsc` (TypeScript) compiler, so the code rema
 
 > info **Note** Machine: MacBook Pro Mid 2014, 2.5 GHz Quad-Core Intel Core i7, 16 GB 1600 MHz DDR3, SSD.
 
-Now, let's repeat all benchmarks, this time using `webpack` to bundle the application into a single executable JavaScript file (if you have the [Nest CLI](/cli/overview) installed, run `nest build --webpack`).
-Instead of the default `webpack` configuration that the Nest CLI ships with, we'll bundle all dependencies (`node_modules`) together, as follows:
-
-```javascript
-module.exports = (options, webpack) => {
-  const lazyImports = [
-    '@nestjs/microservices',
-    '@nestjs/microservices/microservices-module',
-    '@nestjs/microservices/microservices-module.js',
-    '@nestjs/websockets/socket-module',
-    '@nestjs/websockets/socket-module.js',
-    'class-validator',
-    'class-transformer',
-    'class-transformer/storage',
-  ];
-
-  return {
-    ...options,
-    externals: [],
-    plugins: [
-      ...options.plugins,
-      new webpack.IgnorePlugin({
-        checkResource(resource) {
-          if (lazyImports.includes(resource)) {
-            try {
-              require.resolve(resource);
-            } catch (err) {
-              return true;
-            }
-          }
-          return false;
-        },
-      }),
-    ],
-  };
-};
-```
-
-> info **Hint** To make the Nest CLI use this configuration, create a `webpack.config.js` file in the root directory of your project.
-
-With this configuration, we got the following results:
+Now, let's repeat all benchmarks, this time bundling the application together with all its dependencies (`node_modules`). We used `webpack` for these measurements, and got the following results:
 
 |                                      |                  |
 | ------------------------------------ | ---------------- |
@@ -122,9 +82,21 @@ With this configuration, we got the following results:
 
 > info **Note** Machine: MacBook Pro Mid 2014, 2.5 GHz Quad-Core Intel Core i7, 16 GB 1600 MHz DDR3, SSD.
 
-> info **Hint** You can optimize it even further with additional code minification and optimization techniques (e.g., using `webpack` plugins).
+To bundle your own application like this, use the Rspack builder of the [Nest CLI](/cli/overview). First, install the required packages:
 
-The way you compile your code (and whether you bundle it) has a significant impact on the overall startup time. With `webpack`, you can get the bootstrap time of a standalone Nest application (a starter project with one module, controller, and service) down to ~32ms on average, and down to ~81.5ms for a regular HTTP, Express-based NestJS app.
+```bash
+$ npm i --save-dev @rspack/core webpack-node-externals fork-ts-checker-webpack-plugin
+```
+
+Then build the application with the `--bundle-dependencies` flag:
+
+```bash
+$ nest build --builder rspack --bundle-dependencies
+```
+
+> info **Hint** The CLI keeps some packages out of the bundle, such as those with native addons, and you can exclude more. See the `bundleDependencies` [compiler option](/cli/monorepo#global-compiler-options).
+
+The way you compile your code (and whether you bundle it) has a significant impact on the overall startup time. With a bundle, you can get the bootstrap time of a standalone Nest application (a starter project with one module, controller, and service) down to ~32ms on average, and down to ~81.5ms for a regular HTTP, Express-based NestJS app.
 
 For a more complex Nest application, for example, one with 10 resources generated with the `$ nest g resource` schematic (10 modules, 10 controllers, 10 services, 20 DTO classes, and 50 HTTP endpoints, plus `AppModule`), the overall startup on the same machine takes approximately 0.1298s (129.8ms). Running a monolithic application as a serverless function rarely makes sense anyway, so treat this benchmark as an example of how the bootstrap time may increase as your application grows.
 
@@ -198,7 +170,7 @@ plugins:
 
 provider:
   name: aws
-  runtime: nodejs22.x
+  runtime: nodejs24.x
 
 functions:
   main:
@@ -219,7 +191,7 @@ With this in place, open the `main.ts` file and update the bootstrap code with t
 ```typescript
 import { NestFactory } from '@nestjs/core';
 import { configure } from '@codegenie/serverless-express';
-import type { Callback, Context, Handler } from 'aws-lambda';
+import type { Context, Handler } from 'aws-lambda';
 import { AppModule } from './app.module.js';
 
 let server: Handler;
@@ -232,15 +204,13 @@ async function bootstrap(): Promise<Handler> {
   return configure({ app: expressApp });
 }
 
-export const handler: Handler = async (
-  event: any,
-  context: Context,
-  callback: Callback,
-) => {
+export const handler: Handler = async (event: any, context: Context) => {
   server = server ?? (await bootstrap());
-  return server(event, context, callback);
+  return server(event, context, () => {});
 };
 ```
+
+> warning **Warning** Declare only the `event` and `context` parameters. Starting with Node.js 24, AWS Lambda doesn't start a function whose handler declares a third `callback` parameter, even if the handler is `async`.
 
 > info **Hint** To create multiple serverless functions that share common modules, we recommend using the [CLI monorepo mode](/cli/monorepo#monorepo-mode).
 
@@ -275,48 +245,32 @@ $ npx serverless offline
 
 Once the application is running, open your browser and navigate to `http://localhost:3000/dev/[ANY_ROUTE]`, where `[ANY_ROUTE]` is any endpoint registered in your application.
 
-The sections above show that bundling your app with `webpack` can have a significant impact on the overall bootstrap time.
-To make it work with this example, the bundle must expose the exported `handler` function. Starting with `@nestjs/cli` v12.0.8, the default `webpack` configuration does this by setting `output.library.type` to `commonjs2`, as long as your `webpack.config.js` keeps `...options.output` when it overrides `output`.
-With older versions of the CLI, or with a configuration that doesn't extend `options.output`, add a few more settings to your `webpack.config.js` file. In particular, set the `output.libraryTarget` property to `commonjs2`.
+The sections above show that bundling your app can have a significant impact on the overall bootstrap time.
+The bundle exposes the exported `handler` function, so it works with this example too: run `$ nest build --builder rspack --bundle-dependencies` to compile your function's code (and then `$ npx serverless offline` to test it).
+
+> warning **Warning** In a CommonJS project, the unbundled application doesn't start on AWS Lambda by default: Nest packages are ES modules, and Lambda doesn't let CommonJS code `require()` them. Deploy the bundle, or enable `require(esm)` as described in the [migration guide](/migration-guide#nodejs-requirements).
+
+We also recommend (but **don't require**, as it slows down the build) minifying your production build, with the class names kept intact. Otherwise, `class-validator` may behave incorrectly in your application. To do this, create an `rspack.config.js` file in the root directory of your project:
 
 ```javascript
-return {
+export default (options, rspack) => ({
   ...options,
-  externals: [],
-  output: {
-    ...options.output,
-    libraryTarget: 'commonjs2',
-  },
-  // ... the rest of the configuration
-};
-```
-
-With this in place, run `$ nest build --webpack` to compile your function's code (and then `$ npx serverless offline` to test it).
-
-We also recommend (but **don't require**, as it slows down the build) installing the `terser-webpack-plugin` package and overriding its configuration to keep class names intact when minifying your production build. Otherwise, `class-validator` may behave incorrectly in your application.
-
-```javascript
-const TerserPlugin = require('terser-webpack-plugin');
-
-return {
-  ...options,
-  externals: [],
   optimization: {
+    ...options.optimization,
+    minimize: true,
     minimizer: [
-      new TerserPlugin({
-        terserOptions: {
-          keep_classnames: true,
+      new rspack.SwcJsMinimizerRspackPlugin({
+        minimizerOptions: {
+          compress: { keep_classnames: true },
+          mangle: { keep_classnames: true },
         },
       }),
     ],
   },
-  output: {
-    ...options.output,
-    libraryTarget: 'commonjs2',
-  },
-  // ... the rest of the configuration
-};
+});
 ```
+
+> info **Hint** In a CommonJS project, use `module.exports =` instead of `export default`.
 
 #### Using standalone application feature
 
@@ -325,18 +279,16 @@ use `NestFactory.createApplicationContext()` (as mentioned earlier) instead of r
 
 ```typescript
 @@filename(main)
-import { HttpStatus } from '@nestjs/common';
+import { HttpStatus, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { Callback, Context, Handler } from 'aws-lambda';
+import type { Context, Handler } from 'aws-lambda';
 import { AppModule } from './app.module.js';
 import { AppService } from './app.service.js';
 
-export const handler: Handler = async (
-  event: any,
-  context: Context,
-  callback: Callback,
-) => {
-  const appContext = await NestFactory.createApplicationContext(AppModule);
+let appContext: INestApplicationContext;
+
+export const handler: Handler = async (event: any, context: Context) => {
+  appContext = appContext ?? (await NestFactory.createApplicationContext(AppModule));
   const appService = appContext.get(AppService);
 
   return {
@@ -351,12 +303,8 @@ export const handler: Handler = async (
 You could also pass the `event` object to a provider, such as an `EventsService`, that processes it and returns a corresponding value (depending on the input and your business logic).
 
 ```typescript
-export const handler: Handler = async (
-  event: any,
-  context: Context,
-  callback: Callback,
-) => {
-  const appContext = await NestFactory.createApplicationContext(AppModule);
+export const handler: Handler = async (event: any, context: Context) => {
+  appContext = appContext ?? (await NestFactory.createApplicationContext(AppModule));
   const eventsService = appContext.get(EventsService);
   return eventsService.process(event);
 };
