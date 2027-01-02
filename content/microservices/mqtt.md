@@ -193,21 +193,23 @@ client.send('replace-emoji', record).subscribe(...);
 
 > info **Hint** The `MqttRecordBuilder` class is exported from the `@nestjs/microservices` package.
 
+> warning **Warning** Properties, including user properties, require MQTT 5, which the broker must support too. MQTT.js connects with MQTT 3.1.1 by default, so set `protocolVersion: 5` in the options of both the microservice and the client. Otherwise, the message arrives without its properties, and `context.getPacket().properties` is `undefined`.
+
 On the server side, you can read these options through the `MqttContext`:
 
 ```typescript
 @@filename()
 @MessagePattern('replace-emoji')
 replaceEmoji(@Payload() data: string, @Ctx() context: MqttContext): string {
-  const { properties: { userProperties } } = context.getPacket();
-  return userProperties['x-version'] === '1.0.0' ? '🐱' : '🐈';
+  const userProperties = context.getPacket().properties?.userProperties;
+  return userProperties?.['x-version'] === '1.0.0' ? '🐱' : '🐈';
 }
 @@switch
 @Bind(Payload(), Ctx())
 @MessagePattern('replace-emoji')
 replaceEmoji(data, context) {
-  const { properties: { userProperties } } = context.getPacket();
-  return userProperties['x-version'] === '1.0.0' ? '🐱' : '🐈';
+  const userProperties = context.getPacket().properties?.userProperties;
+  return userProperties?.['x-version'] === '1.0.0' ? '🐱' : '🐈';
 }
 ```
 
@@ -226,6 +228,7 @@ import { ClientProxyFactory, Transport } from '@nestjs/microservices';
           transport: Transport.MQTT,
           options: {
             url: 'mqtt://localhost:1883',
+            protocolVersion: 5,
             userProperties: { 'x-version': '1.0.0' },
           },
         }),
