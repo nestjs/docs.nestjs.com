@@ -4,7 +4,7 @@
 
 > warning **Warning** `webpack` doesn't automatically copy your assets (e.g., `graphql` files) to the `dist` folder. Similarly, `webpack` isn't compatible with static glob paths (e.g., the `entities` property in `TypeOrmModule`).
 
-> warning **Warning** As of NestJS v12, the webpack builder is **deprecated** and Rspack is the default bundler for monorepos. This recipe targets webpack-based CommonJS projects, which is why the examples below use `module.hot` and a plain `bootstrap()` call rather than the ESM top-level `await` used elsewhere in these docs. For new projects, prefer `--builder rspack`.
+> warning **Warning** As of NestJS v12, the webpack builder is **deprecated** and Rspack is the default bundler for monorepos. This recipe targets webpack-based CommonJS projects, which is why the examples below use `module.hot` and a plain `bootstrap()` call rather than the ESM top-level `await` used elsewhere in these docs. For new projects, prefer `--builder rspack`. The [hmr-esm sample](https://github.com/nestjs/nest/tree/master/sample/34-hmr-esm) shows HMR with Rspack in an ESM project.
 
 ### With CLI
 
@@ -15,7 +15,7 @@ If you use the [Nest CLI](/cli/overview), the configuration process is straightf
 First, install the required packages:
 
 ```bash
-$ npm i --save-dev webpack-node-externals run-script-webpack-plugin webpack
+$ npm i --save-dev webpack webpack-node-externals tsconfig-paths-webpack-plugin ts-loader@9 fork-ts-checker-webpack-plugin run-script-webpack-plugin
 ```
 
 > info **Hint** If you use **Yarn Berry** (not classic Yarn), install the `webpack-pnp-externals` package instead of `webpack-node-externals`.
@@ -70,18 +70,22 @@ async function bootstrap() {
     forceCloseConnections: !!module.hot,
   });
   await app.listen(process.env.PORT ?? 3000);
-
-  if (module.hot) {
-    module.hot.accept();
-    module.hot.dispose((data: any) => {
-      data.closePromise = app.close();
-    });
-  }
+  return app;
 }
-bootstrap();
+const appPromise = bootstrap();
+
+if (module.hot) {
+  module.hot.accept();
+  module.hot.dispose((data: any) => {
+    data.closePromise = appPromise.then(
+      (app) => app.close(),
+      () => undefined,
+    );
+  });
+}
 ```
 
-> info **Hint** `app.close()` is asynchronous, but webpack does not await the `dispose()` callback. Stashing the returned promise on `module.hot.data` lets the next application instance await it before binding to the port again, which (together with `forceCloseConnections`) prevents `EADDRINUSE` errors on reload.
+> info **Hint** `app.close()` is asynchronous, but webpack does not await the `dispose()` callback. Stashing the returned promise on `module.hot.data` lets the next application instance await it before binding to the port again, which (together with `forceCloseConnections`) prevents `EADDRINUSE` errors on reload. `module.hot.accept()` is called without waiting for `bootstrap()`, because webpack can only apply an update after that call. Otherwise, saving a file while the application is still starting stops hot reloading until you restart it.
 
 To simplify the execution process, add a script to your `package.json` file:
 
@@ -144,13 +148,14 @@ module.exports = {
   output: {
     path: path.join(__dirname, 'dist'),
     filename: 'server.js',
+    clean: true,
   },
 };
 ```
 
 > info **Hint** With **Yarn Berry** (not classic Yarn), instead of using `nodeExternals` in the `externals` configuration property, use `WebpackPnpExternals` from the `webpack-pnp-externals` package: `WebpackPnpExternals({{ '{' }} exclude: ['webpack/hot/poll?100'] {{ '}' }})`.
 
-This configuration tells webpack a few essential things about your application: the location of the entry file, the directory that holds the **compiled** files, and the loader used to compile source files. You can generally use this file as-is, even if you don't fully understand all of the options.
+This configuration tells webpack a few essential things about your application: the location of the entry file, the directory that holds the **compiled** files, and the loader used to compile source files. The `clean` option empties that directory, as the application would otherwise load hot updates that are left over from an earlier run. You can generally use this file as-is, even if you don't fully understand all of the options.
 
 #### Hot-Module Replacement
 
@@ -169,18 +174,22 @@ async function bootstrap() {
     forceCloseConnections: !!module.hot,
   });
   await app.listen(process.env.PORT ?? 3000);
-
-  if (module.hot) {
-    module.hot.accept();
-    module.hot.dispose((data: any) => {
-      data.closePromise = app.close();
-    });
-  }
+  return app;
 }
-bootstrap();
+const appPromise = bootstrap();
+
+if (module.hot) {
+  module.hot.accept();
+  module.hot.dispose((data: any) => {
+    data.closePromise = appPromise.then(
+      (app) => app.close(),
+      () => undefined,
+    );
+  });
+}
 ```
 
-> info **Hint** `app.close()` is asynchronous, but webpack does not await the `dispose()` callback. Stashing the returned promise on `module.hot.data` lets the next application instance await it before binding to the port again, which (together with `forceCloseConnections`) prevents `EADDRINUSE` errors on reload.
+> info **Hint** `app.close()` is asynchronous, but webpack does not await the `dispose()` callback. Stashing the returned promise on `module.hot.data` lets the next application instance await it before binding to the port again, which (together with `forceCloseConnections`) prevents `EADDRINUSE` errors on reload. `module.hot.accept()` is called without waiting for `bootstrap()`, because webpack can only apply an update after that call. Otherwise, saving a file while the application is still starting stops hot reloading until you restart it.
 
 To simplify the execution process, add a script to your `package.json` file:
 
