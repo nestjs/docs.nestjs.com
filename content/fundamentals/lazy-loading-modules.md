@@ -85,19 +85,9 @@ const { LazyService } = await import('./lazy.service.js');
 const lazyService = moduleRef.get(LazyService);
 ```
 
-> warning **Warning** If you use **webpack**, update your `tsconfig.json` file: set `compilerOptions.module` to `"esnext"` and add the `compilerOptions.moduleResolution` property with `"node"` as its value:
->
-> ```json
-> {
->   "compilerOptions": {
->     "module": "esnext",
->     "moduleResolution": "node",
->     ...
->   }
-> }
-> ```
->
-> With these options set, you can use webpack's [code splitting](https://webpack.js.org/guides/code-splitting/) feature.
+> info **Hint** If you bundle your application with **Rspack** (`nest build --builder rspack`), each lazy loaded module ends up in a file of its own, without any changes to your `tsconfig.json` file.
+
+> warning **Warning** If you still use the deprecated **webpack** builder, set `compilerOptions.module` to `"esnext"` and `compilerOptions.moduleResolution` to `"bundler"` in your `tsconfig.json` file, and import the module without the file extension (`import('./lazy.module')`). Otherwise, webpack can't find the module, or includes it in the main file instead of using [code splitting](https://webpack.js.org/guides/code-splitting/).
 
 #### Lazy loading controllers, gateways, and resolvers
 

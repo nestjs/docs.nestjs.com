@@ -51,6 +51,8 @@ NODE_OPTIONS=--experimental-require-module
 
 If `NODE_OPTIONS` already contains other flags, append this flag to the existing value. See the [AWS Lambda documentation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html#nodejs-experimental) for details and for the support limitations of experimental features.
 
+You don't need the flag if you bundle the application together with its dependencies, because the Nest packages are then part of the bundle. See [Serverless](/faq/serverless) for the build command.
+
 The CLI's schematics have a higher floor of their own: `@nestjs/schematics` requires **Node.js v22.22.3+, v24.15+, or v26+**, inherited from the Angular devkit it builds on. Scaffolding and upgrading therefore need a newer runtime than running the framework does. The 23.x and 25.x lines, as well as earlier 22.x and 24.x releases, are excluded.
 
 > info **Hint** The simplest way to satisfy every requirement is to run the latest active LTS release. Pick the bare minimum only if you have a specific reason to stay there. If you do, keep in mind that Node.js 20.19 is enough to run your application, but not to use the CLI's generators.
