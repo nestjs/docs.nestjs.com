@@ -99,7 +99,7 @@ The <strong>gRPC</strong> transporter options object exposes the following prope
   </tr>
   <tr>
     <td><code>maxPendingResponses</code></td>
-    <td>Maximum number of responses of a streaming call that may wait for a client that isn't reading them. Once more are waiting, the call fails with <code>RESOURCE_EXHAUSTED</code> and the handler's <code>Observable</code> is unsubscribed from. Responses that a handler emits in one go while its client keeps up, such as a result returned with <code>from(rows)</code>, are not counted. Applies only to the server. Optional. Set to <code>0</code> to disable. A value that isn't a number, such as the <code>NaN</code> that <code>Number()</code> makes of an unset environment variable, gets the default. Defaults to <code>1000</code></td>
+    <td>Maximum number of responses of a streaming call that may wait for a client that isn't reading them. Once more than this many have been waiting for 30 seconds, or 100 times as many are waiting, the call fails with <code>RESOURCE_EXHAUSTED</code> and the handler's <code>Observable</code> is unsubscribed from, so a handler can get ahead of its client for a shorter time, such as while it streams the rows of a database cursor. Before NestJS v12.8, the call failed as soon as more were waiting. Responses that a handler emits in one go while its client keeps up, such as a result returned with <code>from(rows)</code>, are not counted. Applies only to the server. Optional. Set to <code>0</code> to disable. A value that isn't a number, such as the <code>NaN</code> that <code>Number()</code> makes of an unset environment variable, gets the default. Defaults to <code>1000</code></td>
   </tr>
   <tr>
     <td><code>gracefulShutdown</code></td>
