@@ -120,6 +120,8 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 export class AppModule {}
 ```
 
+> warning **Warning** If the `ClassSerializerInterceptor` runs outside of the `CacheInterceptor` (for example, it is bound globally and the `CacheInterceptor` on a controller), responses are cached before they are serialized. With a store that serializes values, such as Redis, cached responses then include the properties marked with `@Exclude()`. To avoid this, bind the `CacheInterceptor` first, as in `@UseInterceptors(CacheInterceptor, ClassSerializerInterceptor)`, or specify the class with `@SerializeOptions({{ '{' }} type: UserEntity {{ '}' }})`.
+
 #### Time-to-live (TTL)
 
 By default, `ttl` isn't set, so cache entries never expire (the same as setting it to `0`). To specify a custom [TTL](https://en.wikipedia.org/wiki/Time_to_live), pass the `ttl` option to the `register()` method:
