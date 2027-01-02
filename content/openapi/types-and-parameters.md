@@ -86,6 +86,8 @@ node: Node;
 
 > info **Hint** Consider using the [Swagger plugin](/openapi/cli-plugin), which detects circular dependencies automatically.
 
+> warning **Warning** When two classes in separate files reference each other, wrap the type of each property that holds a single instance of the other class in `WrapperType<T>` (for example, `team: WrapperType<Team>` in `User`). You define this type yourself, as shown in [Circular dependency](/fundamentals/circular-dependency#forward-reference). Without it, TypeScript emits decorator metadata that references the other class directly. In ESM projects (the default), the circular imports can then fail at startup with a `ReferenceError` (e.g., "Cannot access 'User' before initialization"). The Swagger plugin doesn't prevent this if the property has a decorator, such as `@ApiProperty()` or `@ValidateNested()`.
+
 #### Generics and interfaces
 
 TypeScript doesn't store metadata about generics or interfaces, so when you use them in your DTOs, the `SwaggerModule` may not be able to generate model definitions correctly at runtime. For instance, the Swagger module can't correctly inspect the following code:
