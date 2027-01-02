@@ -220,6 +220,8 @@ $ nest build [name...] [options]
 | `--silent`              | Suppress informational compiler logs.                                                                                                                                                      |
 | `--preserveWatchOutput` | Keep outdated console output in watch mode instead of clearing the screen. (`tsc` watch mode only)                                                                                         |
 
+> info **Hint** With TypeScript 7.1 or newer installed, the `tsc` builder compiles with the native TypeScript compiler, including `--watch` and `compilerOptions.paths` aliases. Compiler plugins (`compilerOptions.plugins` in `nest-cli.json`) also work with the `tsc` builder: TypeScript 7 type-checks and TypeScript 6 emits the files. The CLI uses the project's own TypeScript 6 when it is installed next to TypeScript 7 (`"typescript": "npm:@typescript/typescript6@^6"` with `"@typescript/native": "npm:typescript@^7.1"`), and otherwise the copy `@nestjs/cli` depends on, which needs Node.js 22.15 or newer. The `swc` and `rspack` builders run type checking on TypeScript 7, but with TypeScript 7 alone, compiler plugins only work with the `tsc` builder (next to TypeScript 6, `swc` and `rspack` keep using it for plugins). The `webpack` builder still requires TypeScript 6.
+
 #### nest start
 
 Compiles and runs an application (or the default project in a workspace).
