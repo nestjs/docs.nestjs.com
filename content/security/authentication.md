@@ -794,8 +794,8 @@ export class PasswordResetController {
 
 - `request()` returns before it looks the address up. Finding the account, storing the token and sending the email happen after the response, so a request for an address nobody registered gets the same 202, in the same time, as a customer's: the route can't tell anyone who has an account. That's why `forgot` doesn't `await` anything. A failure after the response, such as a mail server that is down, is logged.
 - A link works once, for an hour (`passwordReset.ttl`), and only while the account still has the address and the password it had when the link was sent.
-- `reset()` stores the new password's hash, invalidates the customer's other reset links, and ends every session of the account, and every refresh token once the application [issues them](/security/authentication#issue-tokens-to-the-mobile-app), so whoever knew the old password is signed out everywhere. [API keys](/security/authentication#issue-api-keys-to-partners) live in your own table and stay valid: to cut them off too, revoke them on the `password-reset` event. A password that is empty or over 4 KiB gets `null` without spending the link, so the customer can try again. With `signIn: true`, it then signs the customer in on this browser through `SignInService`, so a customer with [two-factor authentication](/security/authentication#add-two-factor-authentication) still has to enter a code.
-- The link proves the address too, so `reset()` marks it verified, through your `markVerified()`. That also rescues an account that someone else signed up for with the customer's address: the reset replaces the stranger's password and signs them out.
+- `reset()` stores the new password's hash, invalidates the customer's other reset links, and ends every session of the account, and every refresh token once the application [issues them](/security/authentication#issue-tokens-to-the-mobile-app), so whoever knew the old password is signed out everywhere. [API keys](/security/authentication#issue-api-keys-to-partners) live in your own table and stay valid: to cut them off too, revoke them on the `password-reset` event. [Passkeys](/security/authentication#add-passkey-sign-in) stay as well, including any that someone else added to the account: see [Protect accounts with passkeys](/security/authentication#protect-accounts-with-passkeys). A password that is empty or over 4 KiB gets `null` without spending the link, so the customer can try again. With `signIn: true`, it then signs the customer in on this browser through `SignInService`, so a customer with [two-factor authentication](/security/authentication#add-two-factor-authentication) still has to enter a code.
+- The link proves the address too, so `reset()` marks it verified, through your `markVerified()`. That also rescues an account that someone else signed up for with the customer's address: the reset replaces the stranger's password and signs them out. It doesn't remove a passkey they added.
 - For a customer who reads the email on another device, or a client with no page for the link, the email can carry a short code too: see [Add a code to the password reset email](/security/authentication#add-a-code-to-the-password-reset-email).
 
 With the Zod schemas:
@@ -1873,6 +1873,43 @@ async confirm(@CurrentUser() user: User, @Body() body: PasskeyAuthenticationResp
   // proof.userVerified says whether the device checked the customer, not only that someone was there.
 }
 ```
+
+##### Protect accounts with passkeys
+
+A passkey is one more way into the account, and it outlives the session that added it. Someone who gets hold of a signed-in browser for a minute could add their own passkey, and sign in with it long after the customer has signed out everywhere. To guard against that:
+
+- **Ask for proof before adding a passkey.** A session alone doesn't show that the customer is at the keyboard. Ask for the password, for a code with `verifyTotp()`, or for a passkey they already have, as in the `confirm` route above. Checking it in the `registration/options` route is enough, since `verifyRegistration()` only accepts a challenge that route handed out for this customer.
+- **Tell the customer by email** when a passkey is added or removed, so they notice one that isn't theirs. Send it from the `register` and `remove` routes.
+- **Decide what a password reset does with passkeys.** `reset()` and `resetWithCode()` leave them in place, because most of the time they are the customer's own and the password was only forgotten. Show the customer their passkeys after a reset, or remove them all.
+
+For example, a registration route that asks for the password, which the page sends along:
+
+```typescript
+@@filename(src/auth/passkey.controller)
+@Post('registration/options')
+@HttpCode(200)
+async registrationOptions(@CurrentUser() user: User, @Body('password') password: string) {
+  if (typeof password !== 'string' || !(await this.credentialsService.verify(user.email, password))) {
+    throw new UnauthorizedException('Wrong password');
+  }
+  return this.passkeyService.registrationOptions({ id: user.id, name: user.email });
+}
+```
+
+`CredentialsService` goes into the controller's constructor. Limit the route as you [limit sign-in](/security/authentication#rate-limit-sign-in), since it tells whether a password is right. A customer without a password needs one of the other proofs.
+
+To remove every passkey on a reset, inject `PasskeyService` into `PasswordResetController`, and do it in the `reset` route once `reset()` has returned a result:
+
+```typescript
+@@filename(src/auth/password-reset.controller)
+for (const passkey of await this.passkeyService.listPasskeys(result.userId)) {
+  await this.passkeyService.removePasskey(result.userId, passkey.id);
+}
+```
+
+Do the same after `resetWithCode()` if you use it. The customer's own passkeys go too, so tell them to add theirs again.
+
+##### Store passkeys
 
 Passkeys and their challenges live in memory until you give them a store, like everything else on this page. They are kept by the `passkeys` contract, which only applications that configure `passkey` need. Once you [keep sessions and tokens in your database](/security/authentication#keep-sessions-and-tokens-in-your-database), add two tables to its schema:
 
