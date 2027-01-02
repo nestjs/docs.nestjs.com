@@ -357,7 +357,7 @@ This requires updating the `HeroesService` interface defined earlier to accept t
 
 Calling `HeroesController.findOne()` directly tests the method, but it doesn't check whether the `FindOne` RPC reaches it. To test the mapping, start a microservice with `createNestMicroservice()` and call it through a gRPC client.
 
-This Jest test uses `HeroesController` and `hero.proto` from the examples above. Place the test next to `heroes.controller.ts` and choose an unused local port.
+This test uses `HeroesController` and `hero.proto` from the examples above. Place the test next to `heroes.controller.ts` and choose an unused local port.
 
 ```typescript
 @@filename(heroes.controller.spec)
