@@ -24,7 +24,7 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(AppModule,
     urls: ['amqp://localhost:5672'],
     queue: 'cats_queue',
     queueOptions: {
-      durable: false
+      durable: true
     },
   },
 });
@@ -35,7 +35,7 @@ const app = await NestFactory.createMicroservice(AppModule, {
     urls: ['amqp://localhost:5672'],
     queue: 'cats_queue',
     queueOptions: {
-      durable: false
+      durable: true
     },
   },
 });
@@ -157,7 +157,7 @@ One way to create an instance is to use the `ClientsModule`. Import it and call 
           urls: ['amqp://localhost:5672'],
           queue: 'cats_queue',
           queueOptions: {
-            durable: false
+            durable: true
           },
         },
       },
@@ -233,7 +233,7 @@ options: {
   queue: 'cats_queue',
   noAck: false,
   queueOptions: {
-    durable: false
+    durable: true
   },
 },
 ```
