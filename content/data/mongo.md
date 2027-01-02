@@ -77,7 +77,7 @@ To specify a relation to another model (for populating later), use the `@Prop()`
 
 ```typescript
 import mongoose from 'mongoose';
-import { Owner } from '../owners/schemas/owner.schema.js';
+import { Owner } from '../../owners/schemas/owner.schema.js';
 
 // inside the class definition
 @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Owner' })
@@ -102,7 +102,7 @@ owner: mongoose.Types.ObjectId;
 Then, when you need to selectively populate it later, use a repository function that specifies the correct type:
 
 ```typescript
-import { Owner } from './schemas/owner.schema.js';
+import { Owner } from '../owners/schemas/owner.schema.js';
 
 // e.g. inside a service or repository
 async findAllPopulated() {
